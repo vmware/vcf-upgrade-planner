@@ -2191,6 +2191,9 @@
                                 <option value="9.1.1.0100">9.1.1.0100</option>
                                 <option value="9.1.1.0200">9.1.1.0200</option>
                             </optgroup>
+                            <optgroup label="9.1.2">
+                                <option value="9.1.2.0">9.1.2.0</option>
+                            </optgroup>
                         </select>
                         <div id="vcfTargetVcf91ReleaseNotes" style="margin-top:10px;display:none;"></div>
                         <span class="vcf-tooltip-container" tabindex="0">
@@ -3813,6 +3816,7 @@
         });
 
         function updateVCFPath() {
+            filterVcf91TargetVersions();
             updateVcfFleetCardLabel();
             updateVcfIntentCardHints();
             if (window.runConstructReadiness) window.runConstructReadiness();
@@ -4133,6 +4137,48 @@
                 vcfPathSelection.classList.add('hidden');
             }
             updateStepper();
+        }
+
+        function filterVcf91TargetVersions() {
+            var sourceSelect = document.getElementById('vcf91');
+            var targetSelect = document.getElementById('vcfTargetVcf91Version');
+            var sourceVersion = sourceSelect ? (sourceSelect.value || '').trim() : '';
+            if (!targetSelect) return;
+
+            var allowOnlyNextPatch = /^9\.1\.1(?:\.|$)/.test(sourceVersion);
+            var allowOnlyLater91 = /^9\.1\.0(?:\.|$)/.test(sourceVersion);
+
+            Array.prototype.forEach.call(targetSelect.options, function(option) {
+                if (!option.value) {
+                    option.hidden = false;
+                    option.disabled = false;
+                    option.style.display = '';
+                    return;
+                }
+                var isAllowed = true;
+                if (allowOnlyNextPatch) {
+                    isAllowed = /^9\.1\.2(?:\.|$)/.test(option.value);
+                } else if (allowOnlyLater91) {
+                    isAllowed = /^9\.1\.[12](?:\.|$)/.test(option.value);
+                }
+                option.hidden = !isAllowed;
+                option.disabled = !isAllowed;
+                option.style.display = isAllowed ? '' : 'none';
+            });
+
+            Array.prototype.forEach.call(targetSelect.getElementsByTagName('optgroup'), function(group) {
+                var visibleOptions = Array.prototype.some.call(group.querySelectorAll('option'), function(option) {
+                    return !option.disabled && option.style.display !== 'none';
+                });
+                group.hidden = !visibleOptions;
+                group.disabled = !visibleOptions;
+                group.style.display = visibleOptions ? '' : 'none';
+            });
+
+            if (targetSelect.value && targetSelect.options[targetSelect.selectedIndex] &&
+                (targetSelect.options[targetSelect.selectedIndex].disabled || targetSelect.options[targetSelect.selectedIndex].style.display === 'none')) {
+                targetSelect.value = '';
+            }
         }
 
         function selectPath(pathTitle) {
@@ -4846,7 +4892,7 @@
             else if (isVcf91) srcVer = (vcf91Val && vcf91Val.startsWith('9.1.0')) ? 'VCF 9.1.0' : (vcf91Val ? ('VCF ' + vcf91Val) : 'VCF 9.1');
 
             var savedVcfTargetVer = document.getElementById('vcfTargetVcf91Version') ? document.getElementById('vcfTargetVcf91Version').value : '';
-            var tgtVer = savedVcfTargetVer ? ('VCF ' + savedVcfTargetVer) : (isVcf91 ? 'VCF 9.1.1' : 'VCF 9.1');
+            var tgtVer = savedVcfTargetVer ? ('VCF ' + savedVcfTargetVer) : (isVcf91 ? 'VCF 9.1.x' : 'VCF 9.1');
 
             var actionVerb = isVcf91 ? 'Patch' : 'Upgrade';
 
@@ -6725,7 +6771,10 @@
                         box.style.display = '';
                         var cvl = abbrev(curVer);
                         var tvl = abbrev(toVer);
-                        var major = parseInt(curVer.split('.')[0], 10);
+                        var startingPoint = document.getElementById('startingPoint') ? document.getElementById('startingPoint').value : 'vsphere';
+                        var sourceVc = (startingPoint === 'vcf'
+                            ? ((document.getElementById('vcfVcenter') && document.getElementById('vcfVcenter').value) || (document.getElementById('vcenter') && document.getElementById('vcenter').value))
+                            : ((document.getElementById('vcenter') && document.getElementById('vcenter').value) || (document.getElementById('vcfVcenter') && document.getElementById('vcfVcenter').value))) || '';
 
                         var isSup = (document.getElementById('supervisorCheck') && document.getElementById('supervisorCheck').checked)
                                  || (document.getElementById('vcfSupervisorCheck') && document.getElementById('vcfSupervisorCheck').checked);
@@ -6733,25 +6782,96 @@
                                   || (document.getElementById('vcfSupervisorVer') && document.getElementById('vcfSupervisorVer').value) || '';
 
                         var aviDetail = '';
-                        if (major >= 30) {
-                            box.className = 'upgrade-verdict show safe';
-                            if (tEl) tEl.innerHTML = '✅ Avi Load Balancer Compatibility';
-                            aviDetail += '<div><strong>Avi Version:</strong> <code>' + cvl + '</code> <span style="color:#16a34a;font-weight:600;">(Supported for target VCF ' + tvl + ' ✅)</span></div>';
+                        var targetVcCompat = (data && data.compatibility && data.compatibility['vcenter_avi']) || null;
+                        function aviStatusForVc(vcVer) {
+                            var vcKey = findBestCompatKey(targetVcCompat, vcVer).key;
+                            var vcRow = vcKey && targetVcCompat ? targetVcCompat[vcKey] : null;
+                            return compatVal(vcRow ? vcRow[curVer] : undefined).status;
+                        }
+                        var sourceVcStatus = aviStatusForVc(sourceVc);
+                        var targetVcStatus = aviStatusForVc(toVer);
+                        var hasBlockedCompatibility = sourceVcStatus === 'no' || targetVcStatus === 'no';
+                        var hasUnknownCompatibility = !sourceVcStatus || !targetVcStatus;
+                        var selectedVks = (document.getElementById('vksVer') && document.getElementById('vksVer').value)
+                                       || (document.getElementById('vcfVksVer') && document.getElementById('vcfVksVer').value) || '';
+                        var selectedNsx = (document.getElementById('nsx') && document.getElementById('nsx').value)
+                                       || (document.getElementById('vcfNsx') && document.getElementById('vcfNsx').value) || '';
+
+                        function renderVcAviRow(label, vcVer, status) {
+                            var versionText = vcVer ? 'vCenter ' + abbrev(vcVer) : 'vCenter not selected';
+                            if (status === 'yes') return '<div><strong>' + label + ':</strong> ' + versionText + ' ↔ Avi <code>' + cvl + '</code> <span style="color:#16a34a;font-weight:600;">compatible ✅</span></div>';
+                            if (status === 'no') return '<div><strong>' + label + ':</strong> ' + versionText + ' ↔ Avi <code>' + cvl + '</code> <span style="color:#dc2626;font-weight:600;">not compatible 🚫</span></div>';
+                            return '<div><strong>' + label + ':</strong> no published vCenter/Avi compatibility data for ' + versionText + ' and Avi <code>' + cvl + '</code> ❓</div>';
+                        }
+                        aviDetail += renderVcAviRow('Source', sourceVc, sourceVcStatus);
+                        aviDetail += renderVcAviRow('Destination', toVer, targetVcStatus);
+                        if (sourceVcStatus === 'yes' && targetVcStatus === 'yes') {
+                            aviDetail += '<div><strong>Transition:</strong> Avi <code>' + cvl + '</code> remains compatible across the vCenter upgrade ✅</div>';
+                        } else if (targetVcStatus === 'no') {
+                            aviDetail += '<div><strong>Transition:</strong> destination vCenter requires an Avi change before proceeding 🚫</div>';
                         } else {
-                            box.className = 'upgrade-verdict show blocked';
-                            if (tEl) tEl.innerHTML = '🚫 Avi Load Balancer Compatibility';
-                            aviDetail += '<div><strong>Avi Version:</strong> <code>' + cvl + '</code> <span style="color:#dc2626;font-weight:600;">(Must upgrade to 30.2+ / 31.x / 32.x for VCF ' + tvl + ' 🚫)</span></div>';
+                            aviDetail += '<div><strong>Transition:</strong> verify the destination stack before proceeding ❓</div>';
                         }
 
                         if (isSup && supVer) {
                             var saCompat = (data && data.compatibility && data.compatibility['supervisor_avi']) || {};
-                            var saStatus = (saCompat[supVer] || {})[curVer];
-                            if (saStatus === 'yes' || (!saStatus && saCompat[supVer])) {
+                            var saKey = findBestCompatKey(saCompat, supVer).key;
+                            var saStatus = compatVal(saKey && saCompat[saKey] ? saCompat[saKey][curVer] : undefined).status;
+                            if (saStatus === 'yes') {
                                 aviDetail += '<div><strong>Supervisor Interop:</strong> <code>' + cvl + '</code> <span style="color:#16a34a;font-weight:600;">(Compatible with Supervisor ✅)</span></div>';
                             } else if (saStatus === 'no') {
                                 aviDetail += '<div><strong>Supervisor Interop:</strong> <code>' + cvl + '</code> <span style="color:#dc2626;font-weight:600;">(Not compatible with Supervisor 🚫)</span></div>';
+                            } else {
+                                aviDetail += '<div><strong>Supervisor Interop:</strong> no published compatibility data for Supervisor <code>' + supVer + '</code> and Avi <code>' + cvl + '</code> ❓</div>';
+                                hasUnknownCompatibility = true;
+                            }
+
+                            if (selectedVks) {
+                                var k8sMatrix = window._k8sMatrix;
+                                var allowedVks = (typeof window.vksAllowedForSvBuildOrMinor === 'function' && k8sMatrix)
+                                               ? window.vksAllowedForSvBuildOrMinor(k8sMatrix, supVer) : new Set();
+                                if (allowedVks.has(selectedVks)) {
+                                    aviDetail += '<div><strong>VKS:</strong> <code>' + selectedVks + '</code> <span style="color:#16a34a;font-weight:600;">compatible through Supervisor ✅</span></div>';
+                                } else if (k8sMatrix && allowedVks.size) {
+                                    aviDetail += '<div><strong>VKS:</strong> <code>' + selectedVks + '</code> <span style="color:#dc2626;font-weight:600;">not compatible with Supervisor 🚫</span></div>';
+                                    hasBlockedCompatibility = true;
+                                } else {
+                                    aviDetail += '<div><strong>VKS:</strong> <code>' + selectedVks + '</code> <span style="font-weight:600;">no published Supervisor/VKS data ❓</span></div>';
+                                    hasUnknownCompatibility = true;
+                                }
                             }
                         }
+
+                        if (selectedNsx) {
+                            var nsxAviCompat = (data && data.compatibility && data.compatibility['nsx_avi']) || null;
+                            var destinationNsx = /^9\./.test(toVer) ? toVer : selectedNsx;
+                            function aviStatusForNsx(nsxVer) {
+                                var nsxKey = findBestCompatKey(nsxAviCompat, nsxVer).key;
+                                var nsxRow = nsxKey && nsxAviCompat ? nsxAviCompat[nsxKey] : null;
+                                return compatVal(nsxRow ? nsxRow[curVer] : undefined).status;
+                            }
+                            var sourceNsxStatus = aviStatusForNsx(selectedNsx);
+                            var destinationNsxStatus = aviStatusForNsx(destinationNsx);
+                            function renderNsxAviRow(label, nsxVer, status) {
+                                if (status === 'yes') return '<div><strong>' + label + ':</strong> NSX <code>' + nsxVer + '</code> ↔ Avi <code>' + cvl + '</code> <span style="color:#16a34a;font-weight:600;">compatible ✅</span></div>';
+                                if (status === 'no') return '<div><strong>' + label + ':</strong> NSX <code>' + nsxVer + '</code> ↔ Avi <code>' + cvl + '</code> <span style="color:#dc2626;font-weight:600;">not compatible 🚫</span></div>';
+                                return '<div><strong>' + label + ':</strong> no published NSX/Avi compatibility data for NSX <code>' + nsxVer + '</code> and Avi <code>' + cvl + '</code> ❓</div>';
+                            }
+                            aviDetail += renderNsxAviRow('Source', selectedNsx, sourceNsxStatus);
+                            aviDetail += renderNsxAviRow('Destination', destinationNsx, destinationNsxStatus);
+                            if (sourceNsxStatus === 'yes' && destinationNsxStatus === 'yes') {
+                                aviDetail += '<div><strong>NSX Transition:</strong> Avi <code>' + cvl + '</code> remains compatible across the NSX upgrade ✅</div>';
+                            } else if (destinationNsxStatus === 'no') {
+                                aviDetail += '<div><strong>NSX Transition:</strong> destination NSX requires an Avi change before proceeding 🚫</div>';
+                                hasBlockedCompatibility = true;
+                            } else {
+                                aviDetail += '<div><strong>NSX Transition:</strong> verify the destination NSX/Avi combination before proceeding ❓</div>';
+                                hasUnknownCompatibility = true;
+                            }
+                        }
+
+                        box.className = 'upgrade-verdict show ' + (hasBlockedCompatibility ? 'blocked' : (hasUnknownCompatibility ? 'unknown' : 'safe'));
+                        if (tEl) tEl.innerHTML = hasBlockedCompatibility ? '🚫 Avi Load Balancer Compatibility' : (hasUnknownCompatibility ? '❓ Avi Load Balancer Compatibility — Verify' : '✅ Avi Load Balancer Compatibility');
 
                         if (dEl) dEl.innerHTML = DOMPurify.sanitize(aviDetail);
                     })();

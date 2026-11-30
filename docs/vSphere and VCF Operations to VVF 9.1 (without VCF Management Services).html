@@ -2172,7 +2172,7 @@
             // Operations pre-upgrade logic
             const targetVerOps = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '9.1.0').toLowerCase();
             const isTarget911Ops = isVerGte(targetVerOps, '9.1.1');
-            const opsNeedsPreUpgrade = isTarget911Ops && operationsSelected && !(operationsVersion || '').startsWith('9.') && operationsVersion !== '8.18.6' && operationsVersion !== '8.18.7';
+            const opsNeedsPreUpgrade = isTarget911Ops && operationsSelected && !(operationsVersion || '').startsWith('9.') && operationsVersion !== '8.18.6' && operationsVersion !== '8.18.7' && operationsVersion !== '8.18.8';
 
             if (opsNeedsPreUpgrade) {
                 let opsPrereqData = upgradeData ? upgradeData.components['operations_prereq'] : null;
