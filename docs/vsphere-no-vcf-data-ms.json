@@ -105,6 +105,14 @@
             "Replace Integrated Windows Authentication configured with another IDP configuration"
           ]
         },
+        {
+          "type": "info",
+          "title": "vCenter 8.0 to 9.1 Known Upgrade Issues",
+          "bullets": [
+            "Role/group ID conflict during upgrade - <a href='https://knowledge.broadcom.com/external/article/463664' target='_blank'>KB 463664</a>.",
+            "Windows-based Stage 1 name-resolution failure - <a href='https://knowledge.broadcom.com/external/article/459272' target='_blank'>KB 459272</a>."
+          ]
+        },
       {
         "type": "warning",
         "title": "If RDU Upgrade Fails - Rollback Steps",

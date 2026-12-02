@@ -153,7 +153,10 @@
                     "text": "Common Known Issues:",
                         "sub_bullets": [
                         "When attempting to upgrade to VMware Cloud Foundation (VCF) 9.1, users may find that while the version 9.1 option is available in the SDDC Manager Binary Management dropdown menu, no binaries are displayed for any category (Upgrade, Patch, or Install) - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440282' target='_blank'>View Documentation</a>).",
-                        "Upgrading VCF Operations from 9.0.2 to 9.1 returns sync error when upgrading ESXi host - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440407' target='_blank'>View Documentation</a>)."
+                        "Upgrading VCF Operations from 9.0.2 to 9.1 returns sync error when upgrading ESXi host - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440407' target='_blank'>View Documentation</a>).",
+                        "Stale certificates can leave VCF Operations pointing to the old manifest after upgrading to 9.1 - <a href='https://knowledge.broadcom.com/external/article/448522' target='_blank'>KB 448522</a>.",
+                        "A Log Management upgrade may report that version 9.1 is already installed because inventory is stale - <a href='https://knowledge.broadcom.com/external/article/443484' target='_blank'>KB 443484</a>.",
+                        "An interrupted VCF Operations upgrade can leave nodes stuck in Waiting for Analytics - <a href='https://knowledge.broadcom.com/external/article/462638' target='_blank'>KB 462638</a>."
                         ],
                     "type": "notice_block"
                     }
@@ -217,7 +220,8 @@
                 "type": "info",
                 "title": "Common Known Issues",
                 "bullets": [
-                    "Upgrading VCF 9.0 environment to 9.1 fails when trying to Import VCF Operations for Networks in Fleet Lifecycle - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440459' target='_blank'>View Documentation</a>)."
+                    "Upgrading VCF 9.0 environment to 9.1 fails when trying to Import VCF Operations for Networks in Fleet Lifecycle - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440459' target='_blank'>View Documentation</a>).",
+                    "VCF Operations for Networks certificates must contain both FQDN and IP address SAN entries before the VCF 9.1 upgrade - <a href='https://knowledge.broadcom.com/external/article/424807' target='_blank'>KB 424807</a>."
             ]
             }            
             ]
@@ -513,7 +517,8 @@
             "name": "NSX Local Managers",
             "steps": [
                 "Upgrade NSX Local Managers - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/updating-vcenter-and-nsx.html' target='_blank'>View Documentation</a>)."
-            ]
+            ],
+            "notices": [{"type": "warning", "title": "Known Upgrade Constraints", "bullets": ["A direct NSX 4.1.x to VCF 9.1 upgrade is unsupported; upgrade through NSX 4.2 first - <a href='https://knowledge.broadcom.com/external/article/449282' target='_blank'>KB 449282</a>.", "An NSX Manager can become stuck in Upgrade Mode during a VCF 9.1.x upgrade - <a href='https://knowledge.broadcom.com/external/article/450811' target='_blank'>KB 450811</a>."]}]
         },
         "nsx_federation": {
             "name": "NSX Federation",

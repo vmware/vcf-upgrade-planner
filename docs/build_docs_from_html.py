@@ -21,6 +21,7 @@ JSON_FILE = ['vsphere-no-vcf-data-ms.json', 'vsphere-no-vcf-data-no-ms.json', 'v
 OUTPUT_FILE = 'docs_inline.js'
 MAX_CONTENT_SIZE = 100000  # 100KB per doc
 MAX_DEEP_URLS = 1000 # Max sub-pages to deep-scrape per run
+FULL_INLINE_CONTENT_DOMAINS = ('knowledge.broadcom.com',)
 
 # Manual URLs — add any external links here that are not referenced in the JSON files
 MANUAL_URLS = [
@@ -539,7 +540,11 @@ def scrape_documentation(url):
         content_html = decode_cf_emails(content_html)
 
         # Truncate if too large
-        if len(content_html) > MAX_CONTENT_SIZE:
+        # Keep Broadcom KB articles complete for the inline documentation modal.
+        # The 100KB cap is intended for printable/PDF output, but truncating a KB
+        # removes the remediation steps users need while troubleshooting.
+        is_full_inline_domain = any(domain in url for domain in FULL_INLINE_CONTENT_DOMAINS)
+        if len(content_html) > MAX_CONTENT_SIZE and not is_full_inline_domain:
             content_html = safe_truncate(content_html, MAX_CONTENT_SIZE, '<p><em>... (content truncated for PDF)</em></p>')
         
         print(f"    ✅ Success: {len(content_html)} chars")

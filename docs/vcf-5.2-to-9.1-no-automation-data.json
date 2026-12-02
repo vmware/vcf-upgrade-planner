@@ -111,7 +111,8 @@
         "vcenter": {
             "name": "vCenter",
             "steps": [
-                "Upgrade vCenter using VCF Operations through Fleet Management - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/updating-vcenter-and-nsx/optimized-update-of-vcenter-and-nsx-manager.html' target='_blank'>View Documentation</a>)."
+                "Upgrade vCenter using VCF Operations through Fleet Management - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/updating-vcenter-and-nsx/optimized-update-of-vcenter-and-nsx-manager.html' target='_blank'>View Documentation</a>).",
+                "Known upgrade issues: vCenter 8.0 to 9.1 role/group ID conflict (<a href='https://knowledge.broadcom.com/external/article/463664' target='_blank'>KB 463664</a>); Windows-based Stage 1 name-resolution failure (<a href='https://knowledge.broadcom.com/external/article/459272' target='_blank'>KB 459272</a>)."
             ],
             "notices": [
                 {
@@ -306,7 +307,8 @@
         "network": {
             "name": "VCF Operations for Network",
             "steps": [
-                "Upgrade VCF Operations for Network - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/phase-4-upgrade-additional-management-components-in-vcf-9.html' target='_blank'>View Documentation</a>)."
+                "Upgrade VCF Operations for Network - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/phase-4-upgrade-additional-management-components-in-vcf-9.html' target='_blank'>View Documentation</a>).",
+                "Before upgrading, verify certificate SAN requirements for platform and collector nodes (<a href='https://knowledge.broadcom.com/external/article/424807' target='_blank'>KB 424807</a>)."
             ]
         },
         "vidm": {
@@ -586,7 +588,8 @@
         "nsx": {
             "name": "NSX Local Managers",
             "steps": [
-                "Upgrade NSX Local Managers - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/updating-vcenter-and-nsx.html' target='_blank'>View Documentation</a>)."
+                "Upgrade NSX Local Managers - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/updating-vcenter-and-nsx.html' target='_blank'>View Documentation</a>).",
+                "Known upgrade constraints: NSX 4.1.x must be upgraded through 4.2 before 9.1 (<a href='https://knowledge.broadcom.com/external/article/449282' target='_blank'>KB 449282</a>); NSX Manager may remain in Upgrade Mode (<a href='https://knowledge.broadcom.com/external/article/450811' target='_blank'>KB 450811</a>)."
             ],
             "notices": [
                 {

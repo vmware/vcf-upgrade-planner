@@ -138,7 +138,7 @@
   "components": {
     "vcenter": {
       "name": "vCenter",
-      "steps": ["Upgrade vCenter using VCF Operations through Fleet Management - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/updating-vcenter-and-nsx/optimized-update-of-vcenter-and-nsx-manager.html' target='_blank'>View Documentation</a>)."],
+      "steps": ["Upgrade vCenter using VCF Operations through Fleet Management - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/updating-vcenter-and-nsx/optimized-update-of-vcenter-and-nsx-manager.html' target='_blank'>View Documentation</a>).", "Known upgrade issues: vCenter 8.0 to 9.1 role/group ID conflict (<a href='https://knowledge.broadcom.com/external/article/463664' target='_blank'>KB 463664</a>); Windows-based Stage 1 name-resolution failure (<a href='https://knowledge.broadcom.com/external/article/459272' target='_blank'>KB 459272</a>)."],
       "notices": [
         {
           "type": "warning",

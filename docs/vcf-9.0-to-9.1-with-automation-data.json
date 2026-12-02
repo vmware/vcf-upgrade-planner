@@ -156,7 +156,7 @@
             "After you upgrade VCF Operations to 9.1, you cannot manage certificates and passwords for VCF Automation, VCF Identity Broker, VCF Operations for logs, and VCF Operations for networks, as these components are managed by VCF Operations fleet management, until you upgrade these components to version 9.1.",
             {
               "text": "Common Known Issues:",
-              "sub_bullets": ["When attempting to upgrade to VMware Cloud Foundation (VCF) 9.1, users may find that while the version 9.1 option is available in the SDDC Manager Binary Management dropdown menu, no binaries are displayed for any category (Upgrade, Patch, or Install) - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440282' target='_blank'>View Documentation</a>).", "Upgrading VCF Operations from 9.0.2 to 9.1 returns sync error when upgrading ESXi host - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440407' target='_blank'>View Documentation</a>)."],
+              "sub_bullets": ["When attempting to upgrade to VMware Cloud Foundation (VCF) 9.1, users may find that while the version 9.1 option is available in the SDDC Manager Binary Management dropdown menu, no binaries are displayed for any category (Upgrade, Patch, or Install) - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440282' target='_blank'>View Documentation</a>).", "Upgrading VCF Operations from 9.0.2 to 9.1 returns sync error when upgrading ESXi host - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440407' target='_blank'>View Documentation</a>).", "Stale certificates can leave VCF Operations pointing to the old manifest after upgrading to 9.1 - <a href='https://knowledge.broadcom.com/external/article/448522' target='_blank'>KB 448522</a>.", "A VCF Operations 9.0.2 to 9.1 pre-validation warning may require certificate, account, and network checks - <a href='https://knowledge.broadcom.com/external/article/453770' target='_blank'>KB 453770</a>.", "Identity Broker can report an internal error after a successful 9.0.2 to 9.1 upgrade in shared multi-instance deployments - <a href='https://knowledge.broadcom.com/external/article/442169' target='_blank'>KB 442169</a>.", "A Log Management upgrade may report that version 9.1 is already installed because inventory is stale - <a href='https://knowledge.broadcom.com/external/article/443484' target='_blank'>KB 443484</a>.", "An interrupted VCF Operations upgrade can leave nodes stuck in Waiting for Analytics - <a href='https://knowledge.broadcom.com/external/article/462638' target='_blank'>KB 462638</a>."],
               "type": "notice_block"
             }
           ]
@@ -209,7 +209,7 @@
         {
           "type": "info",
           "title": "Common Known Issues",
-          "bullets": ["Upgrading VCF 9.0 environment to 9.1 fails when trying to Import VCF Operations for Networks in Fleet Lifecycle - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440459' target='_blank'>View Documentation</a>)."]
+          "bullets": ["Upgrading VCF 9.0 environment to 9.1 fails when trying to Import VCF Operations for Networks in Fleet Lifecycle - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/440459' target='_blank'>View Documentation</a>).", "VCF Operations for Networks certificates must contain both FQDN and IP address SAN entries before the VCF 9.1 upgrade - <a href='https://knowledge.broadcom.com/external/article/424807' target='_blank'>KB 424807</a>."]
         }
       ]
     },
@@ -387,9 +387,10 @@
             "The FQDN from the existing Automation instance is automatically transferred as VCF Automation FQDN of the 9.1 instance.",
             "If your existing Automation instance uses an external load balancer, no changes in its configuration are required.",
             "VCF Automation 9.0.x IP addresses of the existing nodes are freed after the upgrade.",
+            "Stale service account credentials can cause VCF 9.1 Fleet and SDDC LCM workflow failures during or after the Automation upgrade - <a href='https://knowledge.broadcom.com/external/article/450375' target='_blank'>KB 450375</a>.",
             {
               "text": "Common Known Issues:",
-              "sub_bullets": ["Source and target systems use different datastores - Upgrade of VCF Components from 9.0 to 9.1 fails during Import Validation Precheck - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article?articleNumber=440045' target='_blank'>View Documentation</a>)."],
+              "sub_bullets": ["Source and target systems use different datastores - Upgrade of VCF Components from 9.0 to 9.1 fails during Import Validation Precheck - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article?articleNumber=440045' target='_blank'>View Documentation</a>).", "VCF Automation 9.0.x to 9.1 can fail during component upgrade when session tables have grown too large - <a href='https://knowledge.broadcom.com/external/article/450069' target='_blank'>KB 450069</a>.", "VCF Automation 9.0.2 to 9.1 can fail when the management network has fewer than eight free IP addresses - <a href='https://knowledge.broadcom.com/external/article/446018' target='_blank'>KB 446018</a>.", "Stale 9.0.x artifacts can break the VCF Automation and vCenter relationship after upgrading to 9.1 - <a href='https://knowledge.broadcom.com/external/article/442085' target='_blank'>KB 442085</a>.", "Custom Resource Actions may disappear from deployment menus after a VCF Automation 9.0 to 9.1 upgrade - <a href='https://knowledge.broadcom.com/external/article/453195' target='_blank'>KB 453195</a>."],
               "type": "notice_block"
             }
           ]
@@ -648,7 +649,8 @@
     },
     "nsx": {
       "name": "NSX Local Managers",
-      "steps": ["Upgrade NSX Local Managers - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/updating-vcenter-and-nsx.html' target='_blank'>View Documentation</a>)."]
+      "steps": ["Upgrade NSX Local Managers - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/updating-vcenter-and-nsx.html' target='_blank'>View Documentation</a>)."],
+      "notices": [{"type": "warning", "title": "Known Upgrade Constraints", "bullets": ["A direct NSX 4.1.x to VCF 9.1 upgrade is unsupported; upgrade through NSX 4.2 first - <a href='https://knowledge.broadcom.com/external/article/449282' target='_blank'>KB 449282</a>.", "An NSX Manager can become stuck in Upgrade Mode during a VCF 9.1.x upgrade - <a href='https://knowledge.broadcom.com/external/article/450811' target='_blank'>KB 450811</a>."]}]
     },
     "nsx_federation": {
       "name": "NSX Federation",

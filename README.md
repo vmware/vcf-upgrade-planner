@@ -14,5 +14,7 @@ above handles those.
 
 It offers three entry points — upgrading vCenter, upgrading Supervisor, or upgrading VKS/Kubernetes
 Releases — each asking only for the versions that scenario needs, and returns a stage-by-stage plan
-with the reason for every step, exportable as JSON or PDF. The third option exposes all four layers
+with the reason for every step, exportable as JSON or PDF. Every computed plan also gets a **share
+link** that holds the chosen versions in its URL fragment. Opening it fills the same versions back in and
+recomputes the plan, so customers can send a link instead of the JSON file. The third option exposes all four layers
 on both sides, for customers who want to pin every version themselves.

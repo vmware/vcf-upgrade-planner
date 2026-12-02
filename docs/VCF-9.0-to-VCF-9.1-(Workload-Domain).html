@@ -1207,6 +1207,10 @@
                         </div>
                     </div>
                 </div>
+                <div id="upgradePathGuidance" style="background: #fff8e1; border: 1px solid #f0c36d; border-left: 4px solid #e0a000; padding: 16px 20px; margin-bottom: 20px; border-radius: 12px;">
+                    <strong id="upgradePathGuidanceTitle" style="color: #856404; font-size: 16px;">Upgrade Path Constraint</strong>
+                    <p id="upgradePathGuidanceText" style="margin: 4px 0 0 0; color: #5a6778; font-size: 14px;"></p>
+                </div>
             
             <div class="diagram-container" id="diagram">
                 <div id="diagramContainer">
@@ -2191,7 +2195,35 @@
             }
         }
 
+        function updateUpgradePathGuidance() {
+            const guidance = document.getElementById('upgradePathGuidance');
+            const title = document.getElementById('upgradePathGuidanceTitle');
+            const text = document.getElementById('upgradePathGuidanceText');
+            if (!guidance || !title || !text) return;
+            const source = String(vcfVersion || localStorage.getItem('vcf-version') || vcenterVersion || localStorage.getItem('vcenter-version') || '').trim();
+            const target = String(window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '').trim();
+            const sameNineXTrain = /^9\.1\./.test(source) && /^9\.1\./.test(target);
+            const componentVersions = [vcfVersion, vcenterVersion];
+            if (nsxSelected) componentVersions.push(nsxVersion);
+            if (operationsSelected) componentVersions.push(operationsVersion);
+            if (typeof automationSelected !== 'undefined' && automationSelected) componentVersions.push(automationVersion);
+            const allComponentsOnNineOne = componentVersions.every(version => /^9\.1\./.test(String(version || '').trim()));
+            const patchReady = sameNineXTrain && allComponentsOnNineOne;
+            const mixedNineX = sameNineXTrain && !allComponentsOnNineOne;
+            title.textContent = patchReady ? 'Independent Patching Supported' : (mixedNineX ? 'Complete Component Alignment Required' : 'Upgrade Path Constraint');
+            text.innerHTML = patchReady
+                ? 'For a 9.1.x → 9.1.x maintenance path, supported component patches can be applied independently through Lifecycle Management without performing a full VCF version upgrade. Review the <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/lifecycle-management.html#GUID-9b549cb2-41a9-4107-9e2a-6e59cce01f77-en_id-e538e2a0-ee9f-43ef-bf5c-3baa34fbb8ff" target="_blank" rel="noopener">Broadcom Lifecycle Management documentation</a>.'
+                : mixedNineX
+                ? 'This is a mixed-version environment. Upgrade all selected VCF components to the 9.1.x baseline before applying independent 9.1.x patches. Follow the required component dependencies in the <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/lifecycle-management.html#GUID-9b549cb2-41a9-4107-9e2a-6e59cce01f77-en_id-e538e2a0-ee9f-43ef-bf5c-3baa34fbb8ff" target="_blank" rel="noopener">Broadcom Lifecycle Management documentation</a>.'
+                : 'For a 9.0 → 9.1 version upgrade, the full supported upgrade workflow is required; independent component patching is not a substitute for the upgrade. See the <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/lifecycle-management.html#GUID-9b549cb2-41a9-4107-9e2a-6e59cce01f77-en_id-e538e2a0-ee9f-43ef-bf5c-3baa34fbb8ff" target="_blank" rel="noopener">Broadcom Lifecycle Management documentation</a>.';
+            guidance.style.background = patchReady ? '#eefaf2' : '#fff8e1';
+            guidance.style.borderColor = patchReady ? '#9bd3ae' : '#f0c36d';
+            guidance.style.borderLeftColor = patchReady ? '#2e8b57' : '#e0a000';
+            title.style.color = patchReady ? '#246b3c' : '#856404';
+        }
+
         function generateUpgradePlan(keepStepIndex) {
+            updateUpgradePathGuidance();
             const phases = [];
             const selectedProducts = window.selectedAdvancedProducts || {};
             const _is910To911Plan = (vcfVersion === '9.1.0' || isVerGte((vcfVersion || ''), '9.1') || isVerGte((localStorage.getItem('vcf-version') || ''), '9.1'));

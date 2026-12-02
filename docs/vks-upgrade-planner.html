@@ -294,8 +294,20 @@
             .app-container { flex-direction: column; }
         }
 
+        #shareBox { margin-top: 20px; }
+        #shareBox .share-row { display: flex; gap: 12px; align-items: center; }
+        #shareUrl {
+            flex: 1; min-width: 0; padding: 10px 14px; font-size: 0.88rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            border: 2px solid var(--border-color); border-radius: 8px;
+            background: var(--card-bg); color: var(--text-primary);
+        }
+        #shareNote { margin-top: 20px; margin-bottom: 0; }
+        .share-print { display: none; }
+
         @media print {
-            .sidebar, .actions, .tabs-wrap, .explanation, #screenForm { display: none !important; }
+            .sidebar, .actions, .tabs-wrap, .explanation, #screenForm, #shareBox { display: none !important; }
+            .share-print { display: block; font-size: 0.85rem; word-break: break-all; margin-top: 16px; }
             .main-wrapper { margin-left: 0; }
             .stage, .question-section { box-shadow: none; break-inside: avoid; }
             body { background: white; }
@@ -429,6 +441,7 @@
                     <button class="btn" id="planBtn" disabled>Compute my plan</button>
                     <span class="status" id="status">Loading interoperability matrix…</span>
                 </div>
+                <div class="hidden" id="shareNote" role="status"></div>
 
                 <div class="hidden" id="matrixFallback">
                     <div class="hint" style="margin-top:12px">
@@ -450,6 +463,17 @@
                         <button class="btn secondary" onclick="window.print()">Print / Save as PDF</button>
                         <button class="btn secondary" onclick="scrollToElement('screenForm')">Edit my versions</button>
                     </div>
+                    <div class="field hidden" id="shareBox">
+                        <label for="shareUrl">Share this plan</label>
+                        <div class="share-row">
+                            <input type="text" id="shareUrl" readonly aria-describedby="shareHint">
+                            <button class="btn secondary" id="shareBtn" type="button">Copy link</button>
+                        </div>
+                        <div class="hint" id="shareHint">Anyone who opens this link gets the same versions filled in and
+                            the plan recomputed, so you can send the link instead of the downloaded JSON file. The link
+                            holds only the versions and options you picked. Nothing is uploaded.</div>
+                    </div>
+                    <p class="share-print">Recompute this plan: <span id="sharePrintUrl"></span></p>
                 </div>
             </div>
 
@@ -737,6 +761,9 @@ function initForm(matrix) {
   document.getElementById('status').textContent =
     `Matrix loaded — ${vcList.length} vCenter, ${allSvVersions(matrix).builds.length} Supervisor, ` +
     `${vksList.length} VKS, ${vkrList.length} Kubernetes Release versions.`;
+
+  MATRIX_ID = matrixFingerprint(matrix);
+  restoreFromLink();
 }
 
 async function loadMatrix() {
@@ -1252,6 +1279,203 @@ function switchPlanTab(idx) {
 }
 
 // ----------------------------------------------------------------------
+// Share links (GCM-22957, wcp-interop SPEC.md rule 14s). The inputs of a computed plan are written
+// into the URL fragment, so a customer can send a link instead of a downloaded JSON file, and
+// whoever opens it gets the same plan recomputed. The fragment is never sent to a server
+// (counter.js requests fixed URLs only), and it works the same from a file:// URL. Only the
+// pickers' own values are stored, never the plan: the recipient always recomputes it.
+//
+// The block between the markers is copied verbatim from upstream
+// wcp-interop/vks-upgrade-planner/tools/vks-upgrade-planner.html. Keep the two the same.
+// ----------------------------------------------------------------------
+// <share:begin>
+const SHARE_VERSION = '1';
+// Short, stable parameter names per picker. Do not rename them: links already sent would break.
+const SHARE_KEYS = {
+  curVC: 'cvc', curSV: 'csv', curVKS: 'cvks', curVKr: 'cvkr',
+  tgtVC: 'tvc', tgtSV: 'tsv', tgtVKS: 'tvks', tgtVKr: 'tvkr',
+};
+
+/** The solver input for a form. Compute plan and a restored link both build it here. */
+function planInputFromForm(form, recommend) {
+  return {
+    currentVC: form.curVC || null,
+    currentSV: form.curSV || null,
+    currentVKS: form.curVKS || null,
+    currentVKr: form.curVKr || null,
+    targetVC: form.tgtVC || null,
+    targetSV: form.tgtSV || null,
+    targetVKS: form.tgtVKS || null,
+    targetVKr: form.tgtVKr || null,
+    recommend: Boolean(recommend),
+  };
+}
+
+/**
+ * FNV-1a over the matrix as serialised JSON. A short ID that tells a link's recipient whether the
+ * page has the same interop data the sender's page had. It is not a security check.
+ */
+function matrixFingerprint(matrix) {
+  const text = JSON.stringify(matrix);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** `#v=1&cvc=...`: the fragment for a form. Blank fields are left out. */
+function encodeShareHash(form, recommend, matrixId) {
+  const q = new URLSearchParams();
+  q.set('v', SHARE_VERSION);
+  for (const [id, key] of Object.entries(SHARE_KEYS)) if (form[id]) q.set(key, form[id]);
+  if (recommend) q.set('rec', '1');
+  if (matrixId) q.set('m', matrixId);
+  return '#' + q.toString();
+}
+
+/** The inverse of encodeShareHash. Returns null for a fragment that names no version. */
+function decodeShareHash(hash) {
+  const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  if (!Object.values(SHARE_KEYS).some((key) => q.get(key))) return null;
+  const form = {};
+  for (const [id, key] of Object.entries(SHARE_KEYS)) form[id] = (q.get(key) || '').trim();
+  return { form, recommend: q.get('rec') === '1', matrixId: q.get('m') || null, version: q.get('v') || null };
+}
+// <share:end>
+
+let MATRIX_ID = null;
+let LAST_SHARE_URL = null;
+
+/** Show (or, given no form, hide) the share box for the plan about to be rendered. */
+function setShareLink(form, recommend) {
+  const box = document.getElementById('shareBox');
+  if (!form) {
+    LAST_SHARE_URL = null;
+    box.classList.add('hidden');
+    document.getElementById('sharePrintUrl').textContent = '';
+    return;
+  }
+  const hash = encodeShareHash(form, recommend, MATRIX_ID);
+  LAST_SHARE_URL = location.href.split('#')[0] + hash;
+  history.replaceState(null, '', hash);
+  document.getElementById('shareUrl').value = LAST_SHARE_URL;
+  document.getElementById('sharePrintUrl').textContent = LAST_SHARE_URL;
+  box.classList.remove('hidden');
+}
+
+/** The note under Compute about a restored link. Built from text nodes: the values come from the URL. */
+function showShareNote(title, detail, items, isError) {
+  const el = document.getElementById('shareNote');
+  el.replaceChildren();
+  if (!title) { el.className = 'hidden'; return; }
+  el.className = isError ? 'unreachable' : 'note';
+  const b = document.createElement('b');
+  b.textContent = title;
+  el.appendChild(b);
+  if (detail) el.appendChild(document.createTextNode(' ' + detail));
+  if (items && items.length) {
+    const ul = document.createElement('ul');
+    ul.style.cssText = 'margin:8px 0 0;padding-left:20px';
+    for (const text of items) {
+      const li = document.createElement('li');
+      li.textContent = text;
+      ul.appendChild(li);
+    }
+    el.appendChild(ul);
+  }
+}
+
+/**
+ * Put a link's versions back into the pickers. Each value is set in the order the pickers depend
+ * on each other (current before target, vCenter down to VKr), and each change runs the page's
+ * normal listeners, so the filters run exactly as if the customer had picked each one. Returns
+ * the values that could not be restored.
+ */
+function applySharedInputs(shared) {
+  const problems = [];
+  const failed = new Set();
+  for (const id of ALL_FIELDS) {
+    const want = shared.form[id];
+    if (!want) continue;
+    const el = document.getElementById(id);
+    const opt = [...el.options].find((o) => o.value === want);
+    if (!opt) {
+      problems.push(`${labelOf(id)} ${want} is not in the interoperability data this page has.`);
+      failed.add(id);
+      continue;
+    }
+    if (opt.disabled) {
+      problems.push(`${labelOf(id)} ${want} can't be selected with the other versions in the link.`);
+      failed.add(id);
+      continue;
+    }
+    el.value = want;
+    el.dispatchEvent(new Event('change'));
+  }
+  // A later selection can clear an earlier one. Any value that did not survive also means this is
+  // not the request the sender made.
+  for (const id of ALL_FIELDS) {
+    const want = shared.form[id];
+    if (want && !failed.has(id) && document.getElementById(id).value !== want) {
+      problems.push(`${labelOf(id)} ${want} was cleared by another version in the link.`);
+    }
+  }
+  document.getElementById('broadcomRecommend').checked = shared.recommend;
+  renderRequirements();
+  return problems;
+}
+
+/** On page load: if the URL carries shared inputs, restore them and recompute the plan. */
+function restoreFromLink() {
+  const shared = decodeShareHash(location.hash);
+  if (!shared) return;
+  const problems = applySharedInputs(shared);
+  const stale = shared.matrixId && shared.matrixId !== MATRIX_ID
+    ? 'The link was made with different interoperability data than this page has, so the plan may not match what the sender saw.'
+    : '';
+  if (problems.length) {
+    // Don't compute a plan for a request the sender didn't make. Show what was lost, and leave the
+    // rest filled in so it can be completed by hand.
+    showShareNote('Not every version in this shared link could be restored, so no plan was computed.', stale, problems, true);
+    scrollToElement('screenForm');
+    return;
+  }
+  const planBtn = document.getElementById('planBtn');
+  if (planBtn.disabled) {
+    showShareNote('The versions from the shared link are filled in, but they are incomplete.',
+      `See the required fields above. ${stale}`.trim(), [], true);
+    scrollToElement('screenForm');
+    return;
+  }
+  showShareNote('Versions restored from a shared link.', `The plan below was recomputed from them. ${stale}`.trim(), [], false);
+  planBtn.click();
+}
+
+document.getElementById('shareBtn').addEventListener('click', async () => {
+  if (!LAST_SHARE_URL) return;
+  const btn = document.getElementById('shareBtn');
+  const field = document.getElementById('shareUrl');
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(LAST_SHARE_URL);
+    ok = true;
+  } catch (e) {
+    // navigator.clipboard is missing on insecure origins, which includes some file:// pages.
+    field.focus();
+    field.select();
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+  }
+  btn.textContent = ok ? 'Copied' : 'Select and copy the link';
+  setTimeout(() => { btn.textContent = 'Copy link'; }, 2000);
+});
+
+// A link pasted into a tab that already has the page open changes only the fragment, which does
+// not reload the page. Reload so it starts from a clean form. replaceState doesn't fire this.
+window.addEventListener('hashchange', () => { if (decodeShareHash(location.hash)) location.reload(); });
+
+// ----------------------------------------------------------------------
 // Plan / export
 // ----------------------------------------------------------------------
 
@@ -1275,26 +1499,23 @@ document.getElementById('planBtn').addEventListener('click', () => {
   const form = readForm();
   const errors = validateForm(form);
   if (errors.length) {
+    setShareLink(null);
     showErrors('Please fix the following:', errors);
     return;
   }
 
+  // Every computed plan gets a share link, including one that ends in an error. The customer who
+  // hit the error is the one most likely to need to send it to someone.
+  const recommend = document.getElementById('broadcomRecommend').checked;
+  setShareLink(form, recommend);
+
   try {
-    const result = planUpgrade(MATRIX, {
-      currentVC: form.curVC || null,
-      currentSV: form.curSV || null,
-      currentVKS: form.curVKS || null,
-      currentVKr: form.curVKr || null,
-      targetVC: form.tgtVC || null,
-      targetSV: form.tgtSV || null,
-      targetVKS: form.tgtVKS || null,
-      targetVKr: form.tgtVKr || null,
-      recommend: document.getElementById('broadcomRecommend').checked,
-    });
+    const result = planUpgrade(MATRIX, planInputFromForm(form, recommend));
     document.getElementById('screenResult').classList.remove('hidden');
     document.getElementById('navPlan').classList.remove('nav-hidden');
     renderResult(result, form);
     LAST_PLAN = buildExport(form, result);
+    LAST_PLAN.share_url = LAST_SHARE_URL;
     document.getElementById('dlBtn').style.display = '';
     scrollToElement('screenResult');
   } catch (e) {

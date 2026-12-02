@@ -3357,8 +3357,27 @@
             }
 
             // ── Path sets by intent ──────────────────────────────────────────────
-            // ── Operations 8.18.7 block — supported for 9.1.1 ──────────────────
             const _opsVersionVal = (document.getElementById('operations') ? document.getElementById('operations').value : '').toLowerCase();
+
+            // ── Operations 8.18.8 block — supported only for VCF 9.1.2.0 ───────
+            // The compatibility matrix has a direct supported edge only to 9.1.2.0.
+            // Keep this explicit because the generic reachability check can otherwise
+            // find an indirect route through an intermediate Operations release.
+            const _ops912Target = /^9\.1\.2(?:\.|$)/.test(String(savedTargetVer || '').trim());
+            const _opsSelected = document.getElementById('operationsCheck') && document.getElementById('operationsCheck').checked;
+            if (_opsSelected && _opsVersionVal === '8.18.8' && !_ops912Target) {
+                const ops8188BlockDiv = document.createElement('div');
+                ops8188BlockDiv.style.cssText = 'background: var(--warning-bg); border-left: 4px solid var(--warning-border); padding: 20px 24px; margin-bottom: 20px; border-radius: 8px; border: 1px solid var(--warning-border); text-align: center;';
+                ops8188BlockDiv.innerHTML = '<h3 style="color: var(--warning-text); margin-bottom: 12px; font-size: 1.1rem; font-weight: 600; display:flex; align-items:center; justify-content:center;">' + WARN_ICON + '<span>Target Version 9.1.2.0 Required</span></h3>' +
+                    '<p style="color: var(--warning-text); line-height: 1.6; margin: 0; text-align: center;">VCF Operations <strong>8.18.8</strong> is supported only for upgrade to VCF <strong>9.1.2.0</strong> according to the interoperability data. ' +
+                    'Please select target version <strong>9.1.2.0</strong> to proceed, or deselect Operations to continue without it.</p>';
+                pathOptions.appendChild(ops8188BlockDiv);
+                pathSelection.classList.remove('hidden');
+                if (targetVersionGroup) targetVersionGroup.classList.remove('hidden');
+                return;
+            }
+
+            // ── Operations 8.18.7 block — supported for 9.1.1 ──────────────────
             if (document.getElementById('operationsCheck') && (document.getElementById('operationsCheck') ? document.getElementById('operationsCheck').checked : false) && _opsVersionVal === '8.18.7') {
                 if (!isVerGte(savedTargetVer, '9.1.1')) {
                     const opsBlockDiv = document.createElement('div');
@@ -3950,6 +3969,77 @@
 
             // Clear existing paths
             vcfPathOptions.innerHTML = '';
+
+            // Validate every selected VCF component against the chosen target before
+            // showing a plan. The VCF form uses its own component selectors, so the
+            // vSphere-only checks above cannot protect this path.
+            function vcfDirectUpgradeStatus(product, sourceVersion, targetVersion) {
+                var matrix = window._compatData && window._compatData.compatibility && window._compatData.compatibility[product + '_upgrade'];
+                var source = String(sourceVersion || '').trim();
+                var target = String(targetVersion || '').trim();
+                if (!matrix || !source || !target || !matrix[source]) return undefined;
+
+                var row = matrix[source];
+                if (row[target] !== undefined) return row[target];
+
+                // Use the nearest earlier patch only when the matrix has no exact
+                // target-build entry, matching the existing pre-check behavior.
+                var targetMatch = target.match(/^(\d+\.\d+\.\d+\.)(\d+)$/);
+                if (targetMatch) {
+                    var base = targetMatch[1];
+                    var patch = parseInt(targetMatch[2], 10);
+                    var bestKey = null;
+                    var bestPatch = -1;
+                    Object.keys(row).forEach(function (key) {
+                        var keyMatch = key.match(/^(\d+\.\d+\.\d+\.)(\d+)$/);
+                        if (keyMatch && keyMatch[1] === base) {
+                            var keyPatch = parseInt(keyMatch[2], 10);
+                            if (keyPatch <= patch && keyPatch > bestPatch) {
+                                bestKey = key;
+                                bestPatch = keyPatch;
+                            }
+                        }
+                    });
+                    if (bestKey) return row[bestKey];
+                }
+                return undefined;
+            }
+
+            var vcfComponentChecks = [
+                { check: 'vcfVcenterCheck', selector: 'vcfVcenter', product: 'vcenter', label: 'vCenter' },
+                { check: 'vcfNsxCheck', selector: 'vcfNsx', product: 'nsx', label: 'NSX' },
+                { check: 'vcfOperationsCheck', selector: 'vcfOperations', product: 'operations', label: 'VCF Operations' },
+                { check: 'vcfAutomationCheck', selector: 'vcfAutomation', product: 'automation', label: 'VCF Automation' }
+            ];
+            var vcfUnsupportedComponents = [];
+            vcfComponentChecks.forEach(function (component) {
+                var check = document.getElementById(component.check);
+                var selector = document.getElementById(component.selector);
+                if (!(check && check.checked && selector && selector.value)) return;
+                var rawStatus = vcfDirectUpgradeStatus(component.product, selector.value, savedVcfTargetVer);
+                var status = rawStatus && typeof rawStatus === 'object' ? rawStatus.s : rawStatus;
+                if (status === 'no') {
+                    var note = rawStatus && typeof rawStatus === 'object' ? rawStatus.n : '';
+                    vcfUnsupportedComponents.push({ label: component.label, version: selector.value, note: note || '' });
+                }
+            });
+
+            if (vcfUnsupportedComponents.length > 0) {
+                var vcfComponentBlockDiv = document.createElement('div');
+                vcfComponentBlockDiv.style.cssText = 'background: var(--warning-bg); border-left: 4px solid var(--warning-border); padding: 20px 24px; margin-bottom: 20px; border-radius: 8px; border: 1px solid var(--warning-border); text-align: left;';
+                var vcfComponentLines = vcfUnsupportedComponents.map(function (component) {
+                    var noteHtml = component.note ? '<br><em style="font-size:0.85em;opacity:0.85;">' + escapeHtml(component.note) + '</em>' : '';
+                    return '<li><strong>' + escapeHtml(component.label) + ' ' + escapeHtml(component.version) + '</strong> is not supported for direct upgrade to VCF <strong>' + escapeHtml(savedVcfTargetVer) + '</strong>.' + noteHtml + '</li>';
+                }).join('');
+                vcfComponentBlockDiv.innerHTML = '<h3 style="color: var(--warning-text); margin-bottom: 12px; font-size: 1.1rem; font-weight: 600;">' + WARN_ICON + ' No Supported VCF Upgrade Path</h3>' +
+                    '<p style="color: var(--warning-text); line-height: 1.6; margin: 0 0 8px;">One or more selected component versions are not supported for the selected VCF target. Correct the source versions or choose a supported target before continuing.</p>' +
+                    '<ul style="color: var(--warning-text); line-height: 1.6; margin: 8px 0 0 20px;">' + vcfComponentLines + '</ul>' +
+                    '<p style="color: var(--warning-text); line-height: 1.6; margin: 12px 0 0;">See the <a href="https://interopmatrix.broadcom.com/Interoperability" target="_blank" rel="noopener">Broadcom Interoperability Matrix</a> for the supported direct paths.</p>';
+                vcfPathOptions.appendChild(vcfComponentBlockDiv);
+                vcfPathSelection.classList.remove('hidden');
+                if (vcfTargetVersionGroup) vcfTargetVersionGroup.classList.remove('hidden');
+                return;
+            }
 
             let paths = [];
             const errors = validateSelections();
