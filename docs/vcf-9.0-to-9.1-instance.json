@@ -13,8 +13,8 @@
         "vcenter",
         "supervisor",
         "vsan_witness",
-        "vxrail",
         "esx",
+        "vxrail",
         "nsx_edge",
         "vsan_file_service"
     ],

@@ -8,6 +8,7 @@
     <script src="docs_inline.js"></script>
     <script src="diagram.js"></script>
     <script src="plan_io.js"></script>
+    <script src="runbook_export.js"></script>
     <style>
         :root {
             --vmw-blue: #0088b5;
@@ -1253,6 +1254,9 @@
                         <button class="btn" onclick="exportToPDF()" style="background: var(--pulse-red); margin: 0; display: inline-flex; align-items: center; gap: 6px;">
                             📄 Export Complete Plan
                         </button>
+                        <button class="btn" onclick="exportRunbookExcel()" style="background: #217346; margin: 0; display: inline-flex; align-items: center; gap: 6px;">
+                            📝 Export Runbook
+                        </button>
                         <button class="btn" id="recommendedPathBtn" onclick="toggleRecommendedPath()" style="background: #6b7280; color: white; margin: 0; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; display: none; padding: 8px 14px; font-size: 0.85rem; white-space: nowrap; border-radius: 6px;" title="Toggle optional post-vCenter Supervisor/VKS/VKR upgrade phases">
                             <span id="recommendedPathIcon">⚪</span> <span id="recommendedPathText">Recommended VKS Path: OFF</span>
                         </button>
@@ -1689,6 +1693,38 @@
             return /^9\./.test(ver || '') && cmpVer(ver, window.opsLatestVersion) >= 0;
         }
 
+        // Remove only versioned upgrade work that is already at or beyond target.
+        // Configuration/action phases remain intact, including Management Services deployment.
+        function filterAlreadyCurrentUpgradePhases(phaseList) {
+            const target = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '').trim();
+            if (!target) return phaseList;
+            const targetIs911 = isVerGte(target, '9.1.1');
+            const aviTarget = isVerGte(target, '9.1.2') ? '32.1.5' : (isVerGte(target, '9.1.1') ? '32.1.4' : '32.1.1');
+            const dsmTarget = (window.DsmVksCompat && window.DsmVksCompat.targetDsm)
+                ? window.DsmVksCompat.targetDsm(target)
+                : (target.startsWith('9.1.1') ? '9.1.1.0' : '9.1.0.0');
+            const supervisorTarget = ({ '9.1.1.0100': '9.1.1.0', '9.1.1.0200': '9.1.1.0100' })[target] || target;
+            const current = {
+                vcenter: vcenterVersion,
+                esx: esxVersion,
+                operations: operationsVersion,
+                nsx: nsxVersion,
+                avi: localStorage.getItem('avi-version') || window.aviVersion || '',
+                dsm: localStorage.getItem('dsm-version') || window.dsmVersion || '',
+                supervisor: localStorage.getItem('supervisor-version') || window.supervisorVersion || ''
+            };
+            return phaseList.filter(phase => {
+                if (phase.componentId === 'operations') return !(targetIs911 && isOpsAtLatest(current.operations));
+                if (phase.componentId === 'vcenter') return !isVerGte(current.vcenter, target);
+                if (phase.componentId === 'esx') return !isVerGte(current.esx, target);
+                if (phase.componentId === 'nsx' || phase.componentId === 'nsx_edge') return !isVerGte(current.nsx, '9.1');
+                if (phase.componentId === 'avi') return !current.avi || !isVerGte(current.avi, aviTarget);
+                if (phase.componentId === 'dsm_appliance_upgrade' || phase.componentId === 'dsm_dataplane' || phase.componentId === 'dsm_databases') return !current.dsm || !isVerGte(current.dsm, dsmTarget);
+                if (phase.componentId === 'supervisor') return !current.supervisor || !isVerGte(current.supervisor, supervisorTarget);
+                return true;
+            });
+        }
+
 
 
         function generateAdvancedProductsFromJSON() {
@@ -1736,6 +1772,10 @@
             const opsStorageValue = localStorage.getItem('operations-selected');
             operationsSelected = opsStorageValue === 'true';
             operationsVersion = (localStorage.getItem('operations-version') || '').toLowerCase();
+            // Preserve the VxRail selection handed off from the environment form.
+            // Without this, the page defaulted to false and generated the ESX path.
+            vxrailSelected = localStorage.getItem('vxrail-selected') === 'true';
+            vxrailVersion = (localStorage.getItem('vxrail-version') || '').toLowerCase();
             window.targetVcf91Version = (localStorage.getItem('target-vcf91-version') || '9.1.0').toLowerCase();
             // Default to true if not set (so page works standalone)
             nsxSelected = localStorage.getItem('nsx-selected') === 'true';
@@ -2280,7 +2320,10 @@
             const targetVer = window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '';
             const isTarget911 = isVerGte((targetVer || ''), '9.1.1');
             const isSource910 = isVerGte(vcenterVersion, '9.1') || isVerGte(esxVersion, '9.1') || isVerGte(operationsVersion, '9.1');
-            const is910To911 = isSource910 && isTarget911;
+            const isSourceAtTarget = isVerGte(vcenterVersion, targetVer) &&
+                isVerGte(esxVersion, targetVer) &&
+                (!operationsSelected || isOpsAtLatest(operationsVersion));
+            const is910To911 = isSource910 && isTarget911 && !isSourceAtTarget;
 
             const isSupSelected = (typeof supervisorSelected !== "undefined" && supervisorSelected) || (typeof selectedProducts !== "undefined" && selectedProducts && selectedProducts['supervisor'] === true) || (typeof vksSelected !== "undefined" && vksSelected) || (typeof supervisorVersion !== "undefined" && !!supervisorVersion) || (typeof vksVersion !== "undefined" && !!vksVersion) || !!(localStorage.getItem('supervisor-version')) || !!(localStorage.getItem('vks-version'));
             var useRec = localStorage.getItem("use-recommended-path") === "true";
@@ -3140,6 +3183,11 @@
                     componentId: 'vcf_fleet_lifecycle'
                 });
             }
+
+            // Remove versioned work that is already current, then renumber.
+            const filteredCurrentPhases = filterAlreadyCurrentUpgradePhases(phases);
+            phases.length = 0;
+            phases.push(...filteredCurrentPhases);
 
             // Renumber all phases to ensure sequential numbering
             phases.forEach((phase, index) => {

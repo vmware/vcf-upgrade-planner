@@ -9,12 +9,15 @@
     "avi",
     "dsm",
     "vcha",
+    "nsx_federation",
+    "nsx",
     "vcenter",
     "vum_migration",
     "supervisor",
     "vsan_witness",
     "vxrail",
     "esx",
+    "nsx_edge",
     "logs",
     "network",
     "vsan_file_service"
@@ -45,6 +48,11 @@
       "upgrade_phase": "pre_infrastructure"
     },
     {
+      "id": "nsx_federation",
+      "display_name": "NSX Federation",
+      "category": "advanced"
+    },
+    {
       "id": "supervisor",
       "display_name": "vSphere Supervisor",
       "category": "advanced",
@@ -69,6 +77,16 @@
       "id": "auto_deploy",
       "display_name": "Auto Deploy",
       "upgrade_phase": "pre_infrastructure"
+    },
+    {
+      "id": "nsx_edge",
+      "display_name": "NSX Edge Node(s)",
+      "category":"advanced"
+    },
+    {
+      "id": "vdefend",
+      "display_name": "VMware vDefend Distributed Firewall",
+      "category":"advanced"
     }
   ],
   "components": {
@@ -869,6 +887,67 @@
       "name": "vSAN File Service",
       "steps": [
         "Upgrade vSAN File Service - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/upgrade-vsan-file-service.html' target='_blank'>View Documentation</a>)."      
+      ]
+    },
+    "nsx_prereq": {
+      "name": "Pre-Upgrade: Upgrade NSX Local Managers to 4.2.x",
+      "notices": [
+        {
+          "type": "warning",
+          "title": "Required Before Proceeding",
+          "bullets": [
+            "NSX 4.1.x must be upgraded to 4.2.x before proceeding with the VCF upgrade path"
+          ]
+        }
+      ],
+      "steps": [
+        "Upgrade NSX Local Managers - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/nsx/vmware-nsx/4-2/upgrade-guide/upgrading-nsx-t-checklist.html' target='_blank'>View Documentation</a>)."
+      ]
+    },
+    "nsx_edge": {
+        "name": "NSX Edge/NSX Finalize",
+        "steps":[
+            "Finalize NSX - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-the-management-domain-to-vmware-cloud-foundation-5-2/update-the-nsx-edge-cluster-and-finalize-nsx-update.html' target='_blank'>View Documentation</a>)."
+        ]
+    },
+    "nsx": {
+      "name": "NSX Local Managers",
+      "steps": [
+        "Upgrade NSX Local Managers - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/nsx/vmware-nsx/4-2/upgrade-guide/upgrading-nsx-t-checklist.html' target='_blank'>View Documentation</a>)."
+      ],
+      "notices": [
+      {
+          "type": "info",
+          "title": "NSX Out-band upgrade to NSX 9.1.1 and lower 9.x versions",
+          "bullets": [
+            "Support and upgrade requirements for NSX 9.x in VMware Cloud Foundation (VCF) 9.x - <a href='https://knowledge.broadcom.com/external/article/401775/nsx-9x-is-only-supported-as-part-of-a-vc.html' target='_blank'>KB 401775</a>.",
+            "NSX VIBS for ESX host will be applied during ESX upgrade stage"
+          ]
+        },
+      {
+        "type": "warning",
+        "title": "NSX Version Compatibility",
+        "bullets": [
+                      "Review VMware Product Interoperability Matrix"
+        ]
+      }
+      ]
+    },
+    "nsx_federation": {
+      "name": "NSX Federation",
+      "steps": [
+                "Upgrade NSX Global Managers - All Guidance is provided in link (<a href='https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-cloud-foundation/upgrade-nsx-in-a-federated-environment.html' target='_blank'>View Documentation</a>)."
+      ],
+      "notices": [
+      {
+        "type": "warning",
+        "title": "Federation Prerequisites",
+        "bullets": [
+          "All NSX sites must be on compatible versions",
+          "Network connectivity required between all sites",
+          "Upgrade BEFORE NSX Local Managers"
+        ]
+      }
       ]
     }
   }

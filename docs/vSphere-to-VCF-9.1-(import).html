@@ -8,6 +8,7 @@
     <script src="docs_inline.js"></script>
     <script src="diagram.js"></script>
     <script src="plan_io.js"></script>
+    <script src="runbook_export.js"></script>
     <style>
         :root {
             --vmw-blue: #0088b5;
@@ -1265,6 +1266,9 @@
                         <button class="btn" onclick="exportToPDF()" style="background: var(--pulse-red); margin: 0; display: inline-flex; align-items: center; gap: 6px;">
                             📄 Export Complete Plan
                         </button>
+                        <button class="btn" onclick="exportRunbookExcel()" style="background: #217346; margin: 0; display: inline-flex; align-items: center; gap: 6px;">
+                            📝 Export Runbook
+                        </button>
                         <button class="btn" id="recommendedPathBtn" onclick="toggleRecommendedPath()" style="background: #6b7280; color: white; margin: 0; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; display: none; padding: 8px 14px; font-size: 0.85rem; white-space: nowrap; border-radius: 6px;" title="Toggle optional post-vCenter Supervisor/VKS/VKR upgrade phases">
                             <span id="recommendedPathIcon">⚪</span> <span id="recommendedPathText">Recommended VKS Path: OFF</span>
                         </button>
@@ -1324,7 +1328,7 @@
     </div>
 
 <script>
-                function abbrev(v) {
+function abbrev(v) {
             if (!v) return '';
             return v.replace(/^(vSphere|vCF|NSX|Aria|VMware)\s+/i, '').replace(/(\(.*?\))/g, '').trim();
         }
@@ -1413,7 +1417,7 @@
                                 bullets: [
                                     'ELM must be fully broken before your SRM upgrade can proceed.',
                                     'Complete all ELM deactivation steps before starting the SRM upgrade process.',
-                                    "Steps to reconfigure SRM - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/433175/what-actions-should-be-taken-for-vmware.html' target='_blank'>View Documentation</a>)."
+                                    "Steps to reconfigure SRM - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/441406/breaking-vcenter-enhanced-linked-mode-el.html' target='_blank'>View Documentation</a>)."
                                 ]
                             }
                         },
@@ -1424,12 +1428,19 @@
                                 type: 'warning',
                                 title: 'SRM and ELM Configured Together',
                                 bullets: [
-                                    "Steps to reconfigure SRM - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/433175/what-actions-should-be-taken-for-vmware.html' target='_blank'>View Documentation</a>)."
+                                    "Steps to reconfigure SRM - All Guidance is provided in link (<a href='https://knowledge.broadcom.com/external/article/441406/breaking-vcenter-enhanced-linked-mode-el.html' target='_blank'>View Documentation</a>)."
                                 ]
                             }
                         }
                     ];
                 }
+                // ELM now has its own phase before SRM/Protection Recovery;
+                // remove the old combined SRM/ELM warning from the rendered plan.
+                upgradeData.combination_warnings = (upgradeData.combination_warnings || []).filter(warning => {
+                    const conditions = Array.isArray(warning.conditions) ? warning.conditions : [];
+                    return !(conditions.includes('srm') && conditions.includes('elm') &&
+                        (warning.inject_into === 'elm_break' || warning.inject_into === 'elm_upgrade_ring'));
+                });
                 console.log('Upgrade data loaded successfully');
             } catch (error) {
                 console.error('Error loading upgrade data:', error);
@@ -1788,7 +1799,7 @@
             console.log('supervisorSelected:', supervisorSelected, 'supervisorVersion:', supervisorVersion, 'vksVersion:', vksVersion, 'vkrVersion:', vkrVersion);
         }
 
-                function _getComponentPatchUrl(name, targetVer) {
+        function _getComponentPatchUrl(name, targetVer) {
             // Release-note links live in release-catalog.json: builds[<vcf build>].release_notes[<component>]. No entry -> no link.
             const rn = (catalogExact(targetVer) || {}).release_notes;
             return (rn && rn[name]) || null;
@@ -2525,6 +2536,19 @@
                     shouldInclude = elmSelected && nsxSelected;
                     phaseTitle = componentData ? componentData.name : 'Enhanced Linked Mode (ELM) - Break Configuration';
                     phaseDescription = 'Break Enhanced Linked Mode before VCF conversion';
+                    // SRM/Protection Recovery requires the SRM-specific ELM procedure.
+                    const _srmSelectedForElm = (typeof srmSelected !== 'undefined' && srmSelected) ||
+                        (selectedProducts && selectedProducts['srm'] === true) ||
+                        localStorage.getItem('srm-selected') === 'true' ||
+                        !!localStorage.getItem('srm-version');
+                    if (_srmSelectedForElm && componentData && Array.isArray(componentData.steps)) {
+                        componentData = Object.assign({}, componentData, {
+                            steps: componentData.steps.map(step => step.replace(
+                                'https://knowledge.broadcom.com/external/article/370062/splitting-enhanced-linked-mode-elm.html',
+                                'https://knowledge.broadcom.com/external/article/441406/breaking-vcenter-enhanced-linked-mode-el.html'
+                            ))
+                        });
+                    }
                 } else if (componentId === 'elm_upgrade_ring') {
                     // ELM Upgrade Ring - not used in this VCF conversion path
                     shouldInclude = elmSelected && !nsxSelected;
@@ -2545,9 +2569,15 @@
                             const is911 = isVerGte((targetVer || ''), '9.1.1');
                             const is910 = (targetVer || '').startsWith('9.1.0');
 
-                            // Build table key: tables_{type}_{size}_{nsx_status}
-                            const nsxSuffix = nsxInEnvironment ? '_with_nsx' : '_without_nsx';
-                            const tableKey = `tables_${deploymentType}_${deploymentSize}${nsxSuffix}`;
+                            // Import does not deploy VCF Management Services. When NSX is
+                            // already present, the JSON stores the NSX Manager sizing tables
+                            // under the existing *_without_nsx keys; use those directly.
+                            const importSize = ['medium', 'large', 'xlarge'].includes(deploymentSize)
+                                ? deploymentSize
+                                : 'medium';
+                            const nsxTableKey = `tables_${deploymentType}_${importSize}_without_nsx`;
+                            const nsxTableKey911 = `${nsxTableKey}_9_1_1_0`;
+                            const tableKey = nsxTableKey;
                             const fallbackKey = `tables_${deploymentType}_${deploymentSize}`;
                             
                             // Clone component data once
@@ -2561,6 +2591,7 @@
                                 keysToTry.push(`${tableKey}_9_1_0_0`, `${tableKey}_9_1_0`, `tables_9_1_0_0`, `tables_9_1_0`);
                                 keysToTry.push(`${fallbackKey}_9_1_0_0`, `${fallbackKey}_9_1_0`);
                             }
+                            if (nsxInEnvironment) keysToTry.push(nsxTableKey911, nsxTableKey);
                             keysToTry.push(tableKey, fallbackKey, 'tables_simple_small_without_nsx', 'tables_simple_small', 'tables');
 
                             let foundTable = null;
@@ -3834,6 +3865,17 @@
                 });
             }
             
+            // ELM must be broken before SRM/Protection Recovery/VLR work begins.
+            // The phase groups are built independently, so normalize their
+            // final order only when both groups are present.
+            const elmStepIndex = steps.findIndex(step => step.phases && step.phases.some(phase => phase.componentId === 'elm_break' || phase.componentId === 'elm_upgrade_ring'));
+            const recoveryStepIndex = steps.findIndex(step => step.phases && step.phases.some(phase => phase.componentId === 'replication' || phase.componentId === 'srm' || phase.componentId === 'replication_prereq' || phase.componentId === 'srm_prereq' || phase.componentId === 'dr_converge' || phase.componentId === 'vsan_data_protection'));
+            if (elmStepIndex >= 0 && recoveryStepIndex >= 0 && elmStepIndex > recoveryStepIndex) {
+                const [elmStep] = steps.splice(elmStepIndex, 1);
+                const adjustedRecoveryIndex = steps.findIndex(step => step.phases && step.phases.some(phase => phase.componentId === 'replication' || phase.componentId === 'srm' || phase.componentId === 'replication_prereq' || phase.componentId === 'srm_prereq' || phase.componentId === 'dr_converge' || phase.componentId === 'vsan_data_protection'));
+                steps.splice(adjustedRecoveryIndex, 0, elmStep);
+            }
+
             // Renumber all phases sequentially across all steps
             steps.forEach(step => {
                 step.phases.forEach((phase, idx) => {
@@ -4976,6 +5018,9 @@
                 window.open(originalUrl || url, '_blank');
                 return;
             }
+            // Some inline-document versions render documentation columns.
+            // Keep that optional collection defined when a document has none.
+            const textCols = Array.isArray(docData.textCols) ? docData.textCols : [];
 
             // Push current state onto the nav stack so we can go back
             if (pushToStack !== false) {

@@ -1665,14 +1665,14 @@
                             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
                         </div>
                         <div class="intent-card-title">
-                            Upgrade to vSphere 9.1 (No VCF Fleet)
+                            Upgrade to VVF (No VCF Management Services)
                             <span class="vcf-tooltip-container" onclick="event.stopPropagation();" tabindex="0">
                                 <span class="vcf-tooltip-icon">ⓘ</span>
                                 <span class="vcf-tooltip-box"><strong>vSphere Foundation (VVF)</strong> provides vSphere, vCenter, Tanzu, and Aria Operations with/without deploying VCF Management Services or a VCF Fleet.</span>
                             </span>
                         </div>
                         <div class="intent-card-desc">
-                            Upgrade vSphere & Aria/VCF Operations now, upgrade to VCF at later point
+                            Upgrade vSphere and VCF Operations to VVF without deploying VCF Management Services
                         </div>
                     </div>
 
@@ -1894,6 +1894,21 @@
                                     <option value="9.0.000">9.0.000</option>
                                     <option value="9.0.100">9.0.100</option>
                                     <option value="9.0.200">9.0.200</option>
+                                </select>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- VxRail for VCF 9.1 (HCI deployments) -->
+                    <div class="checkbox-group" id="vcf91VxrailCheckboxGroup" style="display:none; margin-bottom:12px;">
+                        <label class="checkbox-label">
+                            <input id="vcf91VxrailCheck" onchange="toggleDropdown('vcf91VxrailCheck', 'vcf91VxrailDropdown'); updateVCFPath();" type="checkbox"/>
+                            <span>Dell VxRail (HCI deployment)</span>
+                            <div class="version-dropdown hidden" id="vcf91VxrailDropdown">
+                                <select id="vcf91Vxrail">
+                                    <option value="">-- Select VxRail Version --</option>
+                                    <option value="9.1.000">9.1.000</option>
+                                    <option value="9.1.100">9.1.100</option>
                                 </select>
                             </div>
                         </label>
@@ -2355,7 +2370,6 @@
                 const automationCheck = document.getElementById('automationCheck');
                 const vcdCheck = document.getElementById('vcdCheck');
 
-
                 if (automationCheck) {
                     automationCheck.disabled = true;
                     if (automationCheck.checked) {
@@ -2580,6 +2594,9 @@
                 if (vcf91Chk && vcf91Chk.checked && document.getElementById('vcf91') && !document.getElementById('vcf91').value) {
                     errors.push('VCF 9.1 version must be selected');
                 }
+                if (document.getElementById('vcf91VxrailCheck') && document.getElementById('vcf91VxrailCheck').checked && document.getElementById('vcf91Vxrail') && !document.getElementById('vcf91Vxrail').value) {
+                    errors.push('VxRail version must be selected');
+                }
 
                 var vcfVcChk = document.getElementById('vcfVcenterCheck');
                 var vcfVcSel = document.getElementById('vcfVcenter');
@@ -2678,11 +2695,16 @@
 
         function getTargetProductPatches(targetVer, elementId) {
             let products = ['SDDC Manager', 'VCF Operations', 'vCenter', 'ESX', 'vSAN', 'NSX', 'VCF Automation'];
+            const nsxSelectedForVvf = !!(
+                (document.getElementById('nsxCheck') && document.getElementById('nsxCheck').checked) ||
+                localStorage.getItem('nsx-selected') === 'true'
+            );
 
             if (targetVer === '9.1.1.0200') {
                 const intent = localStorage.getItem('vsphere-intent') || '';
                 if (intent === 'vvf') {
                     products = ['VCF Operations', 'vCenter', 'ESX', 'vSAN'];
+                    if (nsxSelectedForVvf) products.push('NSX');
                 } else if (intent === 'instance') {
                     products = ['SDDC Manager', 'VCF Management Services', 'vCenter', 'ESX', 'vSAN', 'NSX'];
                 } else if (intent === 'import') {
@@ -2703,6 +2725,7 @@
                 const intent = localStorage.getItem('vsphere-intent') || '';
                 if (intent === 'vvf') {
                     products = ['VCF Operations', 'vCenter', 'ESX', 'vSAN'];
+                    if (nsxSelectedForVvf) products.push('NSX');
                 } else if (intent === 'instance') {
                     products = ['SDDC Manager', 'VCF Management Services', 'vCenter', 'ESX', 'vSAN', 'NSX'];
                 } else if (intent === 'import') {
@@ -3157,21 +3180,39 @@
 
             var vsOpsChk  = document.getElementById('operationsCheck') && document.getElementById('operationsCheck').checked;
 
+            // Do not leave a version behind when its component is unchecked.
+            // Several plan pages use a non-empty version as a selection
+            // fallback, so retaining it would recreate stale upgrade phases.
+            var persistedSupVer = supChk ? supVer : '';
+            var persistedVksVer = vksChk ? vksVer : '';
+            var persistedAviVer = aviChk ? aviVer : '';
+            var persistedDsmVer = dsmChk ? dsmVer : '';
+            var persistedRepVer = repChk ? repVer : '';
+            var persistedSrmVer = srmChk ? srmVer : '';
+
             localStorage.setItem('supervisor-selected', supChk ? 'true' : 'false');
-            localStorage.setItem('supervisor-version',  supVer);
+            localStorage.setItem('supervisor-version',  persistedSupVer);
             localStorage.setItem('vks-selected',        vksChk ? 'true' : 'false');
-            localStorage.setItem('vks-version',         vksVer);
-            localStorage.setItem('vkr-version',         vkrVer);
+            localStorage.setItem('vks-version',         persistedVksVer);
+            localStorage.setItem('vkr-version',         supChk ? vkrVer : '');
             localStorage.setItem('avi-selected',        aviChk ? 'true' : 'false');
-            localStorage.setItem('avi-version',         aviVer);
+            localStorage.setItem('avi-version',         persistedAviVer);
             localStorage.setItem('dsm-selected',        dsmChk ? 'true' : 'false');
-            localStorage.setItem('dsm-version',         dsmVer);
+            localStorage.setItem('dsm-version',         persistedDsmVer);
             localStorage.setItem('replication-selected', repChk ? 'true' : 'false');
-            localStorage.setItem('replication-version',  repVer);
+            localStorage.setItem('replication-version',  persistedRepVer);
             localStorage.setItem('srm-selected',         srmChk ? 'true' : 'false');
-            localStorage.setItem('srm-version',          srmVer);
+            localStorage.setItem('srm-version',          persistedSrmVer);
             localStorage.setItem('use-recommended-path', (supRec === 'recommended') ? 'true' : 'false');
             localStorage.setItem('operations-selected', (startingPoint === 'vsphere' && vsOpsChk) ? 'true' : 'false');
+
+            // The plan pages also read this aggregate snapshot.  Replace it for
+            // every normal path selection so browser-back navigation cannot
+            // reintroduce an optional component from an earlier run.  The
+            // individual component keys above remain the source of truth for
+            // the current index form, while explicit JSON imports continue to
+            // restore their own aggregate snapshot through plan_io.js.
+            localStorage.setItem('selected-advanced-products', JSON.stringify({}));
         }
 
         function updateSupervisorNetworkingNote() {
@@ -3277,7 +3318,7 @@
             }
 
             // ── VxRail + NSX / Automation conflict ──
-            if (vxrail && (automation || nsx)) {
+            if (vxrail && (automation)) {
                 const noPathDiv = document.createElement('div');
                 noPathDiv.style.cssText = 'background: var(--warning-bg); border-left: 4px solid var(--warning-border); padding: 20px; margin-bottom: 20px; border-radius: 8px; border: 1px solid var(--warning-border); text-align: left;';
                 noPathDiv.innerHTML = '<h3 style="color: var(--warning-text); margin-bottom: 12px; font-size: 1.2rem; font-weight: 600; display:flex; align-items:center; justify-content:flex-start;">' + WARN_ICON + 'No Upgrade Path Available</h3>' +
@@ -3292,7 +3333,7 @@
             }
 
             // ── VVF intent + NSX / Automation conflict ──
-            if (intent === 'vvf' && (automation || nsx)) {
+            if (intent === 'vvf' && (automation)) {
                 const noPathDiv = document.createElement('div');
                 noPathDiv.style.cssText = 'background: var(--warning-bg); border-left: 4px solid var(--warning-border); padding: 20px; margin-bottom: 20px; border-radius: 8px; border: 1px solid var(--warning-border); text-align: left;';
                 noPathDiv.innerHTML = '<h3 style="color: var(--warning-text); margin-bottom: 12px; font-size: 1.2rem; font-weight: 600; display:flex; align-items:center; justify-content:flex-start;">' + WARN_ICON + 'No Upgrade Path Available</h3>' +
@@ -3316,6 +3357,34 @@
                 if (pathOptions) pathOptions.innerHTML = '<div style="background:var(--card-bg, #f8fafc);border:1px solid var(--border-color, #cbd5e1);border-left:4px solid var(--vmw-blue, #0070c0);padding:16px 20px;border-radius:8px;color:var(--text-primary);font-weight:500;text-align:left;display:flex;align-items:center;">' + INFO_ICON + '<span><strong>Select Target VCF 9.1 Version:</strong> Please choose a target version from the dropdown above to view compatibility pre-checks and upgrade options.</span></div>';
                 if (pathSelection) pathSelection.classList.remove('hidden');
                 return;
+            }
+
+            // NSX at the VVF 9.1.2 destination has two different outcomes:
+            // - If vCenter and ESX are already at 9.1.2, there is no remaining
+            //   action for VVF, Converge, or Import.
+            // - If vCenter or ESX still needs an upgrade, VVF remains available,
+            //   but Converge and Import are not supported for this selection.
+            const nsxAtVvfTarget = nsx && savedTargetVer === '9.1.2.0' &&
+                isVerGte(document.getElementById('vcenter')?.value || '', savedTargetVer) &&
+                isVerGte(document.getElementById('esx')?.value || '', savedTargetVer);
+            const noNsxDestinationIntents = ['vvf', 'instance', 'import', 'fleet'];
+
+            if (nsxAtVvfTarget && noNsxDestinationIntents.includes(intent)) {
+                const noNsxDestinationWarning = document.createElement('div');
+                noNsxDestinationWarning.style.cssText = 'background: var(--warning-bg); border: 1px solid var(--warning-border); border-left: 4px solid var(--warning-border); padding: 16px 20px; margin-bottom: 20px; border-radius: 8px; text-align: left;';
+                noNsxDestinationWarning.innerHTML = '<h3 style="color: var(--warning-text); margin: 0 0 8px; font-size: 1.05rem; font-weight: 600;">' + WARN_ICON + 'No Supported Path</h3>' +
+                    '<p style="color: var(--warning-text); line-height: 1.6; margin: 0;">vCenter and ESX are already at version 9.1.2.0 with NSX selected. No supported actions remain. This environment cannot be converged into a new VCF instance or imported as a VCF workload domain.</p>';
+                if (pathOptions) pathOptions.appendChild(noNsxDestinationWarning);
+                if (pathSelection) pathSelection.classList.remove('hidden');
+                return;
+            }
+
+            if (intent === 'vvf' && nsxAtVvfTarget === false && nsx && savedTargetVer === '9.1.2.0') {
+                const vvfNsxPathWarning = document.createElement('div');
+                vvfNsxPathWarning.style.cssText = 'background: var(--warning-bg); border: 1px solid var(--warning-border); border-left: 4px solid var(--warning-border); padding: 16px 20px; margin-bottom: 20px; border-radius: 8px; text-align: left;';
+                vvfNsxPathWarning.innerHTML = '<h3 style="color: var(--warning-text); margin: 0 0 8px; font-size: 1.05rem; font-weight: 600;">' + WARN_ICON + 'No Converge or Import Path to VCF</h3>' +
+                    '<p style="color: var(--warning-text); line-height: 1.6; margin: 0;">With NSX selected and vCenter or ESX below version 9.1.2.0, the VVF upgrade path is available, but Converge to a VCF Instance and Import as a VCF Workload Domain are not supported.</p>';
+                if (pathOptions) pathOptions.appendChild(vvfNsxPathWarning);
             }
 
             // instance/import only need vCenter; fleet needs vCenter+ESX; vvf needs vCenter+ESX or VxRail
@@ -3344,7 +3413,9 @@
             const _cnMap = {
                 instance: '<ul style="margin:4px 0 0 16px;padding:0;"><li>For <strong>Converge environment to VCF Instance</strong>: only vCenter and ESX are needed. NSX is supported in path if deployed.</li><li>Ensure the selected <strong>Target Version</strong> is the same as or lower than the existing VCF Fleet version.</li></ul>',
                 import:   '<ul style="margin:4px 0 0 16px;padding:0;"><li>For <strong>Import to Workload Domain</strong>: only vCenter and ESX are needed. NSX is supported in path if deployed.</li><li>Ensure the selected <strong>Target Version</strong> is the same as or lower than the existing VCF Fleet version.</li></ul>',
-                vvf:      'For <strong>Upgrade vSphere and Operations</strong>: NSX and VCF Automation are not supported in this path.',
+                vvf:      nsx
+                    ? 'For <strong>Upgrade vSphere and Operations</strong>: NSX is supported only for target <strong>VVF 9.1.2.0</strong> without VCF Management Services. VCF Automation is not supported.'
+                    : 'For <strong>Upgrade vSphere and Operations</strong>: VCF Automation is not supported in this path.',
                 fleet:    'For <strong>Converge environment to Create New VCF 9.1 Fleet</strong>: only vCenter and ESX are needed. NSX is supported in path if deployed'
             };
             const _cnt = _cnMap[intent] || '';
@@ -3532,6 +3603,12 @@
             } else if (intent === 'vvf') {
                 const _vvf = (document.getElementById('vcenter') ? document.getElementById('vcenter').value : '').toLowerCase();
                 const _esxvvf = (document.getElementById('esx') ? document.getElementById('esx').value : '').toLowerCase();
+                const _opsVvfSelected = !!(document.getElementById('operationsCheck') && document.getElementById('operationsCheck').checked);
+                const _opsVvf = (document.getElementById('operations') ? document.getElementById('operations').value : '').toLowerCase();
+                const _vvfCoreAtLatest = savedTargetVer === '9.1.2.0' &&
+                    isVerGte(_vvf, savedTargetVer) &&
+                    isVerGte(_esxvvf, savedTargetVer) &&
+                    (!_opsVvfSelected || isVerGte(_opsVvf, savedTargetVer));
                   if ((_vvf.startsWith('8.0u3m') ||
                        (_vvf.startsWith('9.0.2.0300') || _esxvvf.startsWith('9.0.2.0200'))) &&
                       !isVerGte(savedTargetVer, '9.1.2')) {
@@ -3559,10 +3636,44 @@
                     if (targetVersionGroup) targetVersionGroup.classList.remove('hidden');
                     return;
                 } else {
-                    paths = [
-                        { title: 'vSphere and VCF Operations to VVF 9.1 (without VCF Management Services)', desc: 'Upgrade vSphere and VCF Operations to VVF 9.1. VCF Management Services are not included; you can add them later at your own pace.', icon: '' },
-                        { title: 'vSphere and VCF Operations to VVF 9.1 (with VCF Management Services)',    desc: 'Upgrade vSphere and VCF Operations to VVF 9.1 with VCF Management Services included for full lifecycle management capabilities.', icon: '' }
-                    ];
+                    if (_vvfCoreAtLatest && !nsx) {
+                        paths = [{
+                            title: 'Upgrade to VVF 9.1 (With VCF Management Services)',
+                            displayTitle: 'Deploy VCF Management Services',
+                            desc: 'Deploy VCF Management Services without upgrading vCenter or ESX because the environment is already at VVF 9.1.2.0.',
+                            icon: ''
+                        }];
+                    } else {
+                    // The NSX-compatible VVF path is supported only for target 9.1.2.0.
+                    if (nsx && savedTargetVer !== '9.1.2.0') {
+                        const nsxVvfTargetBlock = document.createElement('div');
+                        nsxVvfTargetBlock.style.cssText = 'background: var(--warning-bg); border: 1px solid var(--warning-border); padding: 20px 24px; margin-bottom: 20px; border-radius: 8px; text-align: center;';
+                        nsxVvfTargetBlock.innerHTML = '<h3 style="color: var(--warning-text); margin-bottom: 12px; font-size: 1.1rem; font-weight: 600; text-align: center;">&#9888;&#65039; Target Version 9.1.2.0 Required</h3>' +
+                            '<p style="color: var(--warning-text); line-height: 1.6; margin: 0; text-align: center;">The VVF upgrade path with NSX and without VCF Management Services is supported only for target version <strong>9.1.2.0</strong>.</p>';
+                        pathOptions.appendChild(nsxVvfTargetBlock);
+                        pathSelection.classList.remove('hidden');
+                        if (targetVersionGroup) targetVersionGroup.classList.remove('hidden');
+                        return;
+                    }
+
+                    const vvfWithoutManagement = {
+                        title: 'Upgrade to VVF 9.1 (No VCF Management Services)',
+                        desc: nsx
+                            ? 'Upgrade vSphere, NSX and VCF Operations to VVF 9.1 without deploying VCF Management Services.'
+                            : 'Upgrade vSphere and VCF Operations to VVF 9.1 without deploying VCF Management Services.',
+                        icon: ''
+                    };
+
+                    const vvfWithManagement = {
+                        title: 'Upgrade to VVF 9.1 (With VCF Management Services)',
+                        desc: 'Upgrade vSphere and VCF Operations to VVF 9.1 with VCF Management Services.',
+                        icon: ''
+                    };
+
+                    paths = nsx
+                        ? [vvfWithoutManagement]
+                        : [vvfWithoutManagement, vvfWithManagement];
+                    }
                 }
             }
 
@@ -3580,9 +3691,9 @@
                 paths.forEach(function(path) {
                     const pathCard = document.createElement('div');
                     pathCard.className = 'path-card';
-                    var displayTitle = savedTargetVer
+                    var displayTitle = path.displayTitle || (savedTargetVer
                         ? path.title.replace(/to VVF 9\.1(\.1)?/g, 'to VVF ' + savedTargetVer).replace(/to VCF 9\.1(\.1)?/g, 'to VCF ' + savedTargetVer)
-                        : path.title;
+                        : path.title);
 
                     pathCard.style.opacity = '';
                     pathCard.style.cursor  = 'pointer';
@@ -3636,12 +3747,16 @@
                 // Hide both VxRail groups first, then show the relevant one
                 resetVxRailGroup('vcf52VxrailCheckboxGroup', 'vcf52VxrailCheck', 'vcf52VxrailDropdown', 'vcf52Vxrail');
                 resetVxRailGroup('vcf90VxrailCheckboxGroup', 'vcf90VxrailCheck', 'vcf90VxrailDropdown', 'vcf90Vxrail');
+                resetVxRailGroup('vcf91VxrailCheckboxGroup', 'vcf91VxrailCheck', 'vcf91VxrailDropdown', 'vcf91Vxrail');
                 if (checkboxId === 'vcf52Check') {
                     var g52 = document.getElementById('vcf52VxrailCheckboxGroup');
                     if (g52) g52.style.display = 'block';
                 } else if (checkboxId === 'vcf90Check') {
                     var g90 = document.getElementById('vcf90VxrailCheckboxGroup');
                     if (g90) g90.style.display = 'block';
+                } else if (checkboxId === 'vcf91Check') {
+                    var g91 = document.getElementById('vcf91VxrailCheckboxGroup');
+                    if (g91) g91.style.display = 'block';
                 }
                 // Reset VCF target version when switching VCF version
                 var vcfTgt = document.getElementById('vcfTargetVcf91Version');
@@ -3674,6 +3789,8 @@
                     resetVxRailGroup('vcf52VxrailCheckboxGroup', 'vcf52VxrailCheck', 'vcf52VxrailDropdown', 'vcf52Vxrail');
                 } else if (checkboxId === 'vcf90Check') {
                     resetVxRailGroup('vcf90VxrailCheckboxGroup', 'vcf90VxrailCheck', 'vcf90VxrailDropdown', 'vcf90Vxrail');
+                } else if (checkboxId === 'vcf91Check') {
+                    resetVxRailGroup('vcf91VxrailCheckboxGroup', 'vcf91VxrailCheck', 'vcf91VxrailDropdown', 'vcf91Vxrail');
                 }
             }
 
@@ -4290,12 +4407,14 @@
             }
             
             // Handle vSphere no VCF path
-            if (pathTitle === 'vSphere and VCF Operations to VVF 9.1 (without VCF Management Services)') {
+            if (pathTitle === 'Upgrade to VVF 9.1 (No VCF Management Services)') {
                 // Store vSphere component versions in localStorage
                 const vcenterVersion = document.getElementById('vcenter').value || '8';
                 const esxVersion = document.getElementById('esx').value || '8';
                 const operationsSelected = document.getElementById('operationsCheck').checked;
                 const operationsVersion = document.getElementById('operations').value || '9.0.x';
+                const nsxSelected = document.getElementById('nsxCheck').checked;
+                const nsxVersion = document.getElementById('nsx').value || '4.2.x';
                 const vxrailSelected = document.getElementById('vxrailCheck').checked;
                 const vxrailVersion = document.getElementById('vxrail').value || '8.0.x';
                 
@@ -4303,12 +4422,14 @@
                 localStorage.setItem('esx-version', esxVersion);
                 localStorage.setItem('operations-selected', operationsSelected.toString());
                 localStorage.setItem('operations-version', operationsVersion);
+                localStorage.setItem('nsx-selected', nsxSelected.toString());
+                localStorage.setItem('nsx-version', nsxVersion);
                 localStorage.setItem('vxrail-selected', vxrailSelected.toString());
                 localStorage.setItem('vxrail-version', vxrailVersion);
                 
                 // Navigate to vSphere no VCF page
                 window.location.href = 'vSphere and VCF Operations to VVF 9.1 (without VCF Management Services).html';
-            } else if (pathTitle === 'vSphere and VCF Operations to VVF 9.1 (with VCF Management Services)') {
+            } else if (pathTitle === 'Upgrade to VVF 9.1 (With VCF Management Services)') {
                 // Store vSphere component versions in localStorage
                 const vcenterVersion = document.getElementById('vcenter').value || '8';
                 const esxVersion = document.getElementById('esx').value || '8';
@@ -4567,7 +4688,7 @@
             const checkboxIds = [
                 'vcenterCheck','esxCheck','operationsCheck','automationCheck',
                 'nsxCheck','vxrailCheck','vcdCheck','replicationCheck','srmCheck',
-                'vcf52Check','vcf52VxrailCheck','vcf90Check','vcf90VxrailCheck','vcf91Check',
+                'vcf52Check','vcf52VxrailCheck','vcf90Check','vcf90VxrailCheck','vcf91Check','vcf91VxrailCheck',
                 'vcfVcenterCheck','vcfOperationsCheck','vcfNsxCheck','vcfAutomationCheck',
                 'supervisorCheck','aviCheck','dsmCheck',
                 'vcfSupervisorCheck','vcfAviCheck','vcfDsmCheck','vcfReplicationCheck','vcfSrmCheck'
@@ -4580,7 +4701,7 @@
             // Reset all version selects to default
             const selectIds = [
                 'vcenter','vcfVcenter','esx','operations','automation','nsx','vxrail',
-                'vcf52','vcf52Vxrail','vcf90','vcf90Vxrail','vcf91',
+                'vcf52','vcf52Vxrail','vcf90','vcf90Vxrail','vcf91','vcf91Vxrail',
                 'vcfOperations','vcfNsx','vcfAutomation',
                 'targetVcf91Version','vcfTargetVcf91Version',
                 'supervisorVer','vksVer','vkrVer','avi','dsmVer','replicationVer','srmVer',
@@ -4602,7 +4723,7 @@
             const dropdownIds = [
                 'vcenterDropdown','esxDropdown','operationsDropdown','automationDropdown',
                 'nsxDropdown','vxrailDropdown','replicationDropdown','srmDropdown',
-                'vcf52Dropdown','vcf52VxrailDropdown','vcf90Dropdown','vcf90VxrailDropdown','vcf91Dropdown',
+                'vcf52Dropdown','vcf52VxrailDropdown','vcf90Dropdown','vcf90VxrailDropdown','vcf91Dropdown','vcf91VxrailDropdown',
                 'vcfVcenterDropdown','vcfOperationsDropdown','vcfNsxDropdown','vcfAutomationDropdown',
                 'supervisorDropdown','vksDropdownContainer','aviDropdown','dsmDropdown',
                 'vcfSupervisorDropdown','vcfVksDropdownContainer','vcfAviDropdown','vcfDsmDropdown',
@@ -4801,16 +4922,21 @@
                 return;
             }
 
-            // ── Rule 3a: Ops + NSX → only Create Fleet ───────────────────────
+            // ── Rule 3a: Ops + NSX → Create Fleet or Upgrade vSphere ──
             if (ops && nsx && !automate && !vxrail) {
-                ['intentCardInstance','intentCardImport','intentCardVVF'].forEach(function(id) {
+                ['intentCardInstance','intentCardImport'].forEach(function(id) {
                     const el = document.getElementById(id);
                     if (el) el.classList.add('intent-hidden');
                 });
-                clearIfInvalid(['fleet']);
+
+                clearIfInvalid(['fleet', 'vvf']);
+
                 if (note) {
                     note.style.display = '';
-                    note.innerHTML = '&#x1F4A1; With VCF Operations and NSX selected, only <strong>Create Fleet</strong> is available.';
+                    note.innerHTML =
+                        '&#x1F4A1; With VCF Operations and NSX selected, only ' +
+                        '<strong>Create New VCF 9.1 Fleet</strong> or ' +
+                        '<strong>Upgrade to VVF 9.1</strong> are available.';
                 }
                 return;
             }
@@ -4839,22 +4965,25 @@
                 clearIfInvalid(['fleet','vvf']);
                 return;
             } else if (dsmChkEl && dsmChkEl.checked && nsx) {
-                ['intentCardInstance','intentCardImport','intentCardVVF'].forEach(function(id) {
+                ['intentCardInstance','intentCardImport'].forEach(function(id) {
                     const el = document.getElementById(id);
                     if (el) el.classList.add('intent-hidden');
                 });
-                clearIfInvalid(['fleet']);
+                clearIfInvalid(['fleet', 'vvf']);
                 return;
             }
 
-            // ── Rule 4: NSX selected → Fleet, Instance, Workload Domain (hide VVF) ─
+            // ── Rule 4: NSX selected → Fleet, Instance, Workload Domain, or VVF ─
             if (nsx && !ops && !automate && !vxrail) {
-                const vvfCard = document.getElementById('intentCardVVF');
-                if (vvfCard) vvfCard.classList.add('intent-hidden');
-                clearIfInvalid(['fleet','instance','import']);
+                clearIfInvalid(['fleet', 'instance', 'import', 'vvf']);
                 if (note) {
                     note.style.display = '';
-                    note.innerHTML = '&#x1F4A1; With NSX selected, <strong>Create New VCF 9.1 Fleet</strong>, <strong>Expand Fleet with VCF Instance</strong>, and <strong>Expand Fleet with Workload Domain</strong> are the supported paths.';
+                    note.innerHTML =
+                        '&#x1F4A1; With NSX selected, ' +
+                        '<strong>Create New VCF 9.1 Fleet</strong>, ' +
+                        '<strong>Converge to a VCF Instance</strong>, ' +
+                        '<strong>Import to a VCF Workload Domain</strong>, or ' +
+                        '<strong>Upgrade to VVF 9.1</strong> are available.';
                 }
                 return;
             }
@@ -6551,6 +6680,12 @@
                         var compat = data && data.compatibility && data.compatibility['vcenter_upgrade'];
                         var tvl = abbrev(toVer);
                         var cvl = abbrev(curVer);
+                        if (cmpVer(curVer, toVer) === 0) {
+                            box.className = 'upgrade-verdict show safe';
+                            if (tEl) tEl.innerHTML = '\u2705 vCenter — Already at Target';
+                            if (dEl) dEl.innerHTML = DOMPurify.sanitize('vCenter <strong>' + cvl + '</strong> is already at target <strong>' + tvl + '</strong>; no vCenter upgrade is required.');
+                            return;
+                        }
                         // Find best col key matching current vCenter version
                         var vcColRes = findBestCompatKey(compat, curVer);
                         var colKey   = vcColRes.key;
@@ -6619,6 +6754,12 @@
                         var compat = data && data.compatibility && data.compatibility['esx_upgrade'];
                         var cvl = abbrev(curVer);
                         var tvl = abbrev(toVer);
+                        if (cmpVer(curVer, toVer) === 0) {
+                            box.className = 'upgrade-verdict show safe';
+                            if (tEl) tEl.innerHTML = '\u2705 ESX — Already at Target';
+                            if (dEl) dEl.innerHTML = DOMPurify.sanitize('ESX <strong>' + cvl + '</strong> is already at target <strong>' + tvl + '</strong>; no ESX upgrade is required.');
+                            return;
+                        }
                         var colRes = findBestCompatKey(compat, curVer);
                         var colKey = colRes.key;
                         if (!compat || !colKey) {
@@ -6741,6 +6882,12 @@
                         var compat = data && data.compatibility && data.compatibility['nsx_upgrade'];
                         var cvl = abbrev(curVer);
                         var tvl = abbrev(toVer);
+                        if (cmpVer(curVer, toVer) === 0) {
+                            box.className = 'upgrade-verdict show safe';
+                            if (tEl) tEl.innerHTML = '\u2705 NSX — Already at Target';
+                            if (dEl) dEl.innerHTML = DOMPurify.sanitize('NSX <strong>' + cvl + '</strong> is already at target <strong>' + tvl + '</strong>; no NSX upgrade is required.');
+                            return;
+                        }
                         var colRes = findBestCompatKey(compat, curVer);
                         var colKey = colRes.key;
                         if (!compat || !colKey) {

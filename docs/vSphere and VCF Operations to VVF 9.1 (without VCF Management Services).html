@@ -8,6 +8,7 @@
     <script src="docs_inline.js"></script>
     <script src="diagram.js"></script>
     <script src="plan_io.js"></script>
+    <script src="runbook_export.js"></script>
     <style>
         :root {
             --vmw-blue: #0088b5;
@@ -1254,6 +1255,9 @@
                         <button class="btn" onclick="exportToPDF()" style="background: var(--pulse-red); margin: 0; display: inline-flex; align-items: center; gap: 6px;">
                             📄 Export Complete Plan
                         </button>
+                        <button class="btn" onclick="exportRunbookExcel()" style="background: #217346; margin: 0; display: inline-flex; align-items: center; gap: 6px;">
+                            📝 Export Runbook
+                        </button>
                         <button class="btn" id="recommendedPathBtn" onclick="toggleRecommendedPath()" style="background: #6b7280; color: white; margin: 0; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; display: none; padding: 8px 14px; font-size: 0.85rem; white-space: nowrap; border-radius: 6px;" title="Toggle optional post-vCenter Supervisor/VKS/VKR upgrade phases">
                             <span id="recommendedPathIcon">⚪</span> <span id="recommendedPathText">Recommended VKS Path: OFF</span>
                         </button>
@@ -1314,13 +1318,14 @@
     </div>
 
 <script>
-                function abbrev(v) {
+function abbrev(v) {
             if (!v) return '';
-            return v.replace(/^(vSphere|vCF|Aria|VMware)\s+/i, '').replace(/(\(.*?\))/g, '').trim();
+            return v.replace(/^(vSphere|NSX|vCF|Aria|VMware)\s+/i, '').replace(/(\(.*?\))/g, '').trim();
         }
 
         // Variables to store selections
         let vcenterVersion = null;
+        var nsxVersion = null;
         let supervisorSelected = false;
         let supervisorVersion = '';
         let vksSelected = false;
@@ -1337,6 +1342,7 @@
         let esxVersion = null;
         let operationsSelected = false;
         let operationsVersion = null;
+        let nsxSelected = false;
         let vlcmSelected = false;
         let witnessSelected = false;
         let vchaSelected = false;
@@ -1344,6 +1350,7 @@
         let vxrailVersion = null;
         let upgradeData = null; // Will hold the loaded JSON data
         let allPhases = []; // Store all phases
+        let nsxInEnvironment = false; // True when NSX exists (any version) — for badge + import table selection
         let currentPhaseIndex = 0; // Track which phase we're showing
         let allSteps = []; // Store all steps (groups of phases)
         let currentStepIndex = 0; // Track which step we're showing
@@ -1637,6 +1644,38 @@
             return /^9\./.test(ver || '') && cmpVer(ver, window.opsLatestVersion) >= 0;
         }
 
+        // Remove only versioned upgrade work that is already at or beyond target.
+        // Configuration/action phases remain intact because they may still be required.
+        function filterAlreadyCurrentUpgradePhases(phaseList) {
+            const target = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '').trim();
+            if (!target) return phaseList;
+            const targetIs911 = isVerGte(target, '9.1.1');
+            const aviTarget = isVerGte(target, '9.1.2') ? '32.1.5' : (isVerGte(target, '9.1.1') ? '32.1.4' : '32.1.1');
+            const dsmTarget = (window.DsmVksCompat && window.DsmVksCompat.targetDsm)
+                ? window.DsmVksCompat.targetDsm(target)
+                : (target.startsWith('9.1.1') ? '9.1.1.0' : '9.1.0.0');
+            const supervisorTarget = ({ '9.1.1.0100': '9.1.1.0', '9.1.1.0200': '9.1.1.0100' })[target] || target;
+            const current = {
+                vcenter: vcenterVersion,
+                esx: esxVersion,
+                operations: operationsVersion,
+                nsx: nsxVersion,
+                avi: localStorage.getItem('avi-version') || window.aviVersion || '',
+                dsm: localStorage.getItem('dsm-version') || window.dsmVersion || '',
+                supervisor: localStorage.getItem('supervisor-version') || window.supervisorVersion || ''
+            };
+            return phaseList.filter(phase => {
+                if (phase.componentId === 'operations') return !(targetIs911 && isOpsAtLatest(current.operations));
+                if (phase.componentId === 'vcenter') return !isVerGte(current.vcenter, target);
+                if (phase.componentId === 'esx') return !isVerGte(current.esx, target);
+                if (phase.componentId === 'nsx' || phase.componentId === 'nsx_edge') return !isVerGte(current.nsx, '9.1');
+                if (phase.componentId === 'avi') return !current.avi || !isVerGte(current.avi, aviTarget);
+                if (phase.componentId === 'dsm_appliance_upgrade' || phase.componentId === 'dsm_dataplane' || phase.componentId === 'dsm_databases') return !current.dsm || !isVerGte(current.dsm, dsmTarget);
+                if (phase.componentId === 'supervisor') return !current.supervisor || !isVerGte(current.supervisor, supervisorTarget);
+                return true;
+            });
+        }
+
 
 
         function generateAdvancedProductsFromJSON() {
@@ -1654,6 +1693,10 @@
 
             // Generate checkboxes from JSON
             upgradeData.optional_products.forEach(product => {
+                // NSX-dependent optional products are available only when NSX was selected on the index page.
+                if ((product.id === 'nsx_federation' || product.id === 'nsx_edge' || product.id === 'vdefend') && localStorage.getItem('nsx-selected') !== 'true') {
+                    return;
+                }
                 const checkboxGroup = document.createElement('div');
                 checkboxGroup.className = 'checkbox-group';
                 
@@ -1684,6 +1727,16 @@
             operationsSelected = opsStorageValue === 'true';
             operationsVersion = (localStorage.getItem('operations-version') || '').toLowerCase();
             window.targetVcf91Version = (localStorage.getItem('target-vcf91-version') || '9.1.0').toLowerCase();
+            nsxSelected = localStorage.getItem('nsx-selected') === 'true';
+            nsxVersion = (localStorage.getItem('nsx-version') || '4.2.x').toLowerCase();
+            // Preserve the VxRail selection handed off from the environment form.
+            // Without this, the page defaulted to false and generated the ESX path.
+            vxrailSelected = localStorage.getItem('vxrail-selected') === 'true';
+            vxrailVersion = (localStorage.getItem('vxrail-version') || '').toLowerCase();
+            // nsxInEnvironment: true when NSX is present (any version) — used for badge display and import table selection
+            nsxInEnvironment = nsxSelected;
+            // NSX 9.1.x is bundled with VVF/VCF 9.1.x; retain the badge but suppress standalone NSX phases.
+            if (isVerGte(nsxVersion, '9.1')) nsxSelected = false;
 
             supervisorSelected = localStorage.getItem('supervisor-selected') === 'true';
             supervisorVersion  = localStorage.getItem('supervisor-version')  || '';
@@ -1712,10 +1765,12 @@
             if (dsmSelected || localStorage.getItem('dsm-selected') === 'true' || !!dsmVersion) window.selectedAdvancedProducts['dsm'] = true;
             if (supervisorSelected || localStorage.getItem('supervisor-selected') === 'true' || !!supervisorVersion || vksSelected || !!vksVersion) window.selectedAdvancedProducts['supervisor'] = true;
             }
+            console.log('localStorage nsx-selected:', localStorage.getItem('nsx-selected'));
+            console.log('nsxSelected variable:', nsxSelected);
 
         }
 
-                function _getComponentPatchUrl(name, targetVer) {
+        function _getComponentPatchUrl(name, targetVer) {
             // Release-note links live in release-catalog.json: builds[<vcf build>].release_notes[<component>]. No entry -> no link.
             const rn = (catalogExact(targetVer) || {}).release_notes;
             return (rn && rn[name]) || null;
@@ -1748,9 +1803,14 @@
                 html += `<li><span class="badge included">✓ VCF Operations</span><span class="badge version">v${operationsVersion}</span></li>`;
             } 
 
-                        if (supervisorSelected) {
+            if (supervisorSelected) {
                 html += `<li><span class="badge included">✓ vSphere Supervisor</span>${supervisorVersion ? ' <span class="badge version">' + abbrev(supervisorVersion) + '</span>' : ''}</li>`;
             }
+
+            if (nsxInEnvironment){
+                html += `<li><span class="badge included">✓ NSX</span><span class="badge version">v${nsxVersion}</span></li>`;
+            }
+
             if (vksSelected) {
                 let vksStr = vksVersion ? 'VKS ' + abbrev(vksVersion) : 'VKS';
                 if (vkrVersion) vksStr += ' (VKR ' + vkrVersion + ')';
@@ -1774,7 +1834,7 @@
                 const mainRnUrl = _mainRnUrl;
                 html += `<li><span class="badge included" style="background:#e8f4f8;color:#005588;border:1px solid #bce0ee;">🎯 Target VCF Version</span><span class="badge version">v${targetVer}</span> <a href="${mainRnUrl}" target="_blank" rel="noopener" style="font-size:0.82rem;color:#0088b5;font-weight:600;margin-left:6px;text-decoration:underline;">(Release Notes ↗)</a></li>`;
             } else {
-                const products = ['VCF Operations', 'vCenter Server', 'ESX'];
+                const products = ['VCF Operations', 'vCenter Server', 'ESX', 'VSAN', 'NSX'];
                 const patchLinks = [];
                 const seenUrls = [];
                 products.forEach(function(p) {
@@ -1840,7 +1900,7 @@
         
         function abbrev(v) {
             if (!v) return '';
-            return v.replace(/^(vSphere|vCF|Aria|VMware)\s+/i, '').replace(/(\([^)]*\))/g, '').trim();
+            return v.replace(/^(vSphere|vCF|NSX|Aria|VMware)\s+/i, '').replace(/(\([^)]*\))/g, '').trim();
         }
 
         function toggleRecommendedPath() {
@@ -2222,6 +2282,7 @@
             var k8sPhasesObj = window.k8sPhasesObj = isSupSelected ? buildK8sPhasesFromSolver(supervisorCompData, useRec) : { preVcPhases: [], postVcPhases: [] };
 
             // Iterate through upgrade_order array to maintain strict sequence
+            const nsxPhaseSelected = nsxSelected && !isVerGte(nsxVersion, '9.1');
             upgradeData.upgrade_order.forEach(componentId => {
                 let shouldInclude = false;
                 let componentData = upgradeData.components[componentId];
@@ -2334,6 +2395,47 @@
                         else if (!vxrailSelected && !vCenterblockupgrade && (_esxHop.status === 'direct' || _esxHop.status === 'multi' || _esxHop.status === 'none')) shouldInclude = true;
                         phaseTitle = hopPhaseTitle('Upgrade ESX Hosts', 'esx', esxVersion, tgtEsx, phaseTitle);
                     }
+                } else if (componentId === 'nsx_federation') {
+                    // NSX Federation is optional; include it only when selected and NSX phases are active.
+                    shouldInclude = nsxPhaseSelected && selectedProducts['nsx_federation'] === true;
+                    phaseTitle = componentData ? componentData.name : 'NSX Federation';
+                    phaseDescription = 'Upgrade ' + phaseTitle;
+                } else if (componentId === 'nsx') {
+                    // Standalone NSX phases are suppressed when the source NSX is already 9.1.x.
+                    shouldInclude = false;
+                    if (nsxPhaseSelected) {
+                        const rawTgtNsx = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '9.1.0').trim();
+                        const nsxTargetMap = releaseTargetMap('nsx');
+                        const targetNsx = nsxTargetMap[rawTgtNsx] || rawTgtNsx;
+                        const nsxNeedsPrereq = !(nsxVersion || '').startsWith('4.2') && !(nsxVersion || '').startsWith('9.');
+
+                        if (nsxNeedsPrereq) {
+                            const nsxPrereqData = upgradeData.components['nsx_prereq'] || null;
+                            if (nsxPrereqData) {
+                                phases.push({
+                                    number: phases.length + 1,
+                                    title: 'Pre-Upgrade: Upgrade NSX (' + (nsxVersion || '4.x') + ' → 4.2.x)',
+                                    description: 'Upgrade NSX to 4.2.x before proceeding with the VVF upgrade path',
+                                    data: nsxPrereqData,
+                                    componentId: 'nsx_prereq'
+                                });
+                            }
+                        }
+
+                        const effectiveNsxVersion = nsxNeedsPrereq ? '4.2.x' : nsxVersion;
+                        phaseTitle = 'Upgrade NSX Local Managers (' + effectiveNsxVersion + ' → ' + targetNsx + ')';
+                        phaseDescription = 'Upgrade NSX Local Managers';
+                        shouldInclude = true;
+                    }
+                } else if (componentId === 'nsx_edge') {
+                    // NSX Edge/Finalize remains after ESX whenever standalone NSX phases are active.
+                    shouldInclude = nsxPhaseSelected;
+                    phaseTitle = selectedProducts['nsx_edge'] === true
+                        ? 'NSX Edge & NSX Finalize'
+                        : 'NSX Finalize';
+                    phaseDescription = selectedProducts['nsx_edge'] === true
+                        ? 'Upgrade NSX Edge nodes and finalize NSX upgrade'
+                        : 'Finalize NSX upgrade';
                 } else if (componentId === 'elm') {
                     // elm only if checkbox selected
                     shouldInclude = elmSelected;
@@ -2922,6 +3024,11 @@
                 }
             });
             
+            // Remove versioned work that is already current, then renumber.
+            const filteredCurrentPhases = filterAlreadyCurrentUpgradePhases(phases);
+            phases.length = 0;
+            phases.push(...filteredCurrentPhases);
+
             // Renumber all phases to ensure sequential numbering
             phases.forEach((phase, index) => {
                 phase.number = index + 1;
@@ -3009,6 +3116,9 @@
             const supervisorPhases = [];
             const witnessPhases = [];
             const esxPhases = [];
+            const nsxPrereqPhases = [];
+            const nsxPreVcPhases = [];
+            const nsxPostVcPhases = [];
             const vxrailPhases = [];
             const advancedPhases = [];
             const operations_orchestratorPhases = [];
@@ -3042,6 +3152,12 @@
                     vxrailPhases.push(phase);
                 } else if (phase.componentId === 'esx') {
                     esxPhases.push(phase);
+                } else if (phase.componentId === 'nsx_prereq') {
+                    nsxPrereqPhases.push(phase);
+                } else if (phase.componentId === 'nsx_federation' || phase.componentId === 'nsx') {
+                    nsxPreVcPhases.push(phase);
+                } else if (phase.componentId === 'nsx_edge') {
+                    nsxPostVcPhases.push(phase);
                 } else if (phase.componentId === 'vsan_file_service') {
                     vsan_file_servicePhases.push(phase);
                 } else if (phase.componentId === 'dsm_appliance_step1' || phase.componentId === 'dsm_appliance_upgrade' || phase.componentId === 'dsm_disconnect' || phase.componentId === 'dsm_reconnect') {
@@ -3057,7 +3173,7 @@
 
             // Sort all buckets
             [prereqPhases, drPhases, aviPrereqPhases, aviPhases, operationsPhases, vchaPhases, vcenterPhases,
-             vlcmPhases, supervisorPhases, witnessPhases, vxrailPhases, esxPhases, advancedPhases]
+             vlcmPhases, supervisorPhases, witnessPhases, vxrailPhases, esxPhases, nsxPrereqPhases, nsxPreVcPhases, nsxPostVcPhases, advancedPhases]
                 .forEach(arr => arr.sort((a, b) => a.number - b.number));
 
             // Build steps
@@ -3172,6 +3288,49 @@
                 });
             }
 
+            if (nsxPrereqPhases.length > 0) {
+                nsxPrereqPhases.forEach(phase => {
+                    steps.push({
+                        number: steps.length + 1,
+                        title: phase.title || 'Pre-Upgrade: Upgrade NSX',
+                        description: phase.description || 'Upgrade NSX to 4.2.x before proceeding',
+                        phases: [phase]
+                    });
+                });
+            }
+
+            if (nsxPreVcPhases.length > 0) {
+                const isVdefendSelected = selectedProducts['vdefend'] === true || localStorage.getItem('vdefend-selected') === 'true';
+                const userWantsLicenseHubOnAvi = localStorage.getItem('avi-deploy-license-hub') === 'true';
+                const isSource910ForLicenseHub = isVerGte(vcenterVersion, '9.1') || isVerGte(esxVersion, '9.1') || isVerGte(operationsVersion, '9.1');
+                const isTarget911ForLicenseHub = isVerGte((window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || ''), '9.1.1');
+                const skipLicenseHub = isSource910ForLicenseHub && isTarget911ForLicenseHub;
+
+                // vDefend requires License Hub with the NSX work unless Avi already deploys it.
+                if (isVdefendSelected && !skipLicenseHub && !userWantsLicenseHubOnAvi) {
+                    const licenseHubData = upgradeData.components['license_hub'];
+                    if (licenseHubData) {
+                        nsxPreVcPhases.push({
+                            number: Math.max(0, ...nsxPreVcPhases.map(phase => phase.number)) + 1,
+                            title: 'Deploy License Hub',
+                            description: 'Deploy License Hub',
+                            data: licenseHubData,
+                            componentId: 'license_hub'
+                        });
+                    }
+                }
+
+                nsxPreVcPhases.sort((a, b) => a.number - b.number);
+                nsxPreVcPhases.forEach(phase => {
+                    steps.push({
+                        number: steps.length + 1,
+                        title: phase.title || 'NSX Upgrade',
+                        description: phase.description || 'Upgrade NSX',
+                        phases: [phase]
+                    });
+                });
+            }
+
             if (vcenterPhases.length > 0) {
                 pushDsmPreVc();
             steps.push({
@@ -3229,6 +3388,17 @@
                     phases: esxPhases
                 });
             pushDsmDataPlane();
+            }
+
+            if (nsxPostVcPhases.length > 0) {
+                nsxPostVcPhases.forEach(phase => {
+                    steps.push({
+                        number: steps.length + 1,
+                        title: phase.title || 'NSX Edge/NSX Finalize',
+                        description: phase.description || 'Finalize NSX',
+                        phases: [phase]
+                    });
+                });
             }
 
             if (advancedPhases.length > 0) {
@@ -3967,6 +4137,9 @@
             html += '<ul style="margin-left: 20px;">';
             html += `<li><span class="badge included">✓ vCenter Server</span><span class="badge version">v${vcenterVersion}</span></li>`;
             html += `<li><span class="badge included">✓ ESX Hosts</span><span class="badge version">v${esxVersion}</span></li>`;
+            if (nsxSelected || localStorage.getItem('nsx-selected') === 'true') {
+                html += `<li><span class="badge included">✓ NSX</span><span class="badge version">v${nsxVersion}</span></li>`;
+            }
             if (operationsSelected) html += `<li><span class="badge included">✓ VCF Operations</span><span class="badge version">v${operationsVersion}</span></li>`;
             if (typeof supervisorSelected !== 'undefined' && supervisorSelected || (typeof window.selectedAdvancedProducts !== 'undefined' && window.selectedAdvancedProducts && window.selectedAdvancedProducts['supervisor'] === true) || (localStorage.getItem('supervisor-selected') === 'true') || !!(localStorage.getItem('supervisor-version'))) {
                 const _supVer = (typeof supervisorVersion !== 'undefined' && supervisorVersion) || localStorage.getItem('supervisor-version') || '';
@@ -4563,7 +4736,7 @@
         const G_GROUP_FEATURES   = 'Features';
        //const G_GROUP_VSAN       = 'vSAN';
         const G_GROUP_COMPONENTS = 'Components';
-        // const G_GROUP_4       = 'My New Group';   // <-- uncomment & rename to add a 4th group
+        const G_GROUP_ADDON      = 'Add-on';  // <-- uncomment & rename to add a 4th group
 
         const G_GROUP_MAP = {
             // ── Features ──────────────────────────────────────────────────────
@@ -4573,6 +4746,7 @@
             vum_migration:           G_GROUP_FEATURES,
             vsan_data_protection:    G_GROUP_FEATURES,
             vsan_file_service:       G_GROUP_FEATURES,
+            nsx_federation:          G_GROUP_FEATURES,
 
             // ── Components ────────────────────────────────────────────────────
             srm:                     G_GROUP_COMPONENTS,
@@ -4581,9 +4755,10 @@
             logs:                    G_GROUP_COMPONENTS,
             operations_orchestrator: G_GROUP_COMPONENTS,
             vsan_witness:            G_GROUP_COMPONENTS,
+            nsx_edge:                G_GROUP_COMPONENTS,
 
-            // ── 4th Group (placeholder — uncomment and map ids here) ──────────
-            // my_new_component:     G_GROUP_4,
+             // Add-on:
+            vdefend:                 G_GROUP_ADDON,
         };
 
         // Keyword map: component id → search keywords
@@ -4600,6 +4775,9 @@
             logs:                    'logs log vcf operations observability syslog',
             operations_orchestrator: 'aria automation orchestrator workflow',
             vum_migration:           'vum cluster upgrade manager legacy vlcm',
+            nsx_federation:          'nsx federation multi-site locations',
+            vdefend:                 'vdefend distributed firewall security microsegmentation dfw',
+            nsx_edge:                'nsx edge node gateway transit',
         };
 
         // Map component ids to the legacy hidden checkbox ids
@@ -4618,11 +4796,16 @@
             if (!upgradeData) return;
             const EXCLUDED_PICKER = new Set(['avi', 'supervisor', 'srm', 'replication', 'vks', 'vkr']);
 
+            // NSX-dependent optional products are available only when NSX is in the environment.
+            const NSX_GATED = new Set(['nsx_federation', 'vdefend', 'nsx_edge', 'hcx']);
+            const nsxInEnv = localStorage.getItem('nsx-selected') === 'true';
+
             const seen = new Set();
 
             // Add all optional_products entries
             (upgradeData.optional_products || []).forEach(p => {
                 if (EXCLUDED_PICKER.has(p.id)) return;
+                if (NSX_GATED.has(p.id) && !nsxInEnv) return;
                 seen.add(p.id);
                 G_INDEX.push({
                     id:       p.id,
@@ -4660,34 +4843,25 @@
         }
 
         function gRender(query) {
-            const q = (query || '').trim().toLowerCase();
-            const matches = q === '' ? G_INDEX : G_INDEX.filter(i =>
-                i.name.toLowerCase().includes(q) || i.keywords.includes(q)
-            );
-
             const groups = {};
-            matches.forEach(item => {
-                if (!groups[item.group]) groups[item.group] = [];
-                groups[item.group].push(item);
-            });
-
+            G_INDEX.forEach(item => { if (!groups[item.group]) groups[item.group] = []; groups[item.group].push(item); });
             const el = document.getElementById('gResults');
             if (!el) return;
-
-            if (Object.keys(groups).length === 0) {
-                el.innerHTML = '<div class="g-empty">No matches for “' + gEscapeHtml(query) + '”.</div>';
-                return;
-            }
-
+            if (!Object.keys(groups).length) { el.innerHTML = '<div class="g-empty">No components available.</div>'; return; }
             let html = '';
-            for (const [grp, items] of Object.entries(groups)) {
-                html += '<div class="g-group-title">' + grp + '</div><div class="g-chips">';
+            // Sort groups by defined order: Components → Features → Add-on → anything else
+            const G_GROUP_ORDER = [G_GROUP_COMPONENTS, G_GROUP_FEATURES, G_GROUP_ADDON || 'Add-on'];
+            const sortedGroups = Object.keys(groups).sort((a, b) => {
+                const ai = G_GROUP_ORDER.indexOf(a);
+                const bi = G_GROUP_ORDER.indexOf(b);
+                return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+            });
+            for (const grp of sortedGroups) { const items = groups[grp];
+                html += '<div class="g-group-title">' + gEscapeHtml(grp) + '</div><div class="g-chips">';
                 items.forEach(item => {
                     const sel = gSelected.has(item.id);
-                    const escaped = q
-                        ? item.name.replace(new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi'), '<mark>$1</mark>')
-                        : item.name;
-                    html += '<span class="g-chip' + (sel ? ' g-selected' : '') + '" data-id="' + item.id + '" onclick="gToggle(this)">' + escaped + '</span>';
+                    const label = item.name;
+                    html += '<span class="g-chip' + (sel ? ' g-selected' : '') + '" data-id="' + gEscapeHtml(item.id) + '" onclick="gToggle(this)">' + gEscapeHtml(label) + '</span>';
                 });
                 html += '</div>';
             }
