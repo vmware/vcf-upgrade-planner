@@ -1883,22 +1883,6 @@
                         </label>
                     </div>
 
-                    <!-- VxRail for VCF 9.0 (HCI deployments) -->
-                    <div class="checkbox-group" id="vcf90VxrailCheckboxGroup" style="display:none; margin-bottom:12px;">
-                        <label class="checkbox-label">
-                            <input id="vcf90VxrailCheck" onchange="toggleDropdown('vcf90VxrailCheck', 'vcf90VxrailDropdown'); updateVCFPath();" type="checkbox"/>
-                            <span>Dell VxRail (HCI deployment)</span>
-                            <div class="version-dropdown hidden" id="vcf90VxrailDropdown">
-                                <select id="vcf90Vxrail">
-                                    <option value="">-- Select VxRail Version --</option>
-                                    <option value="9.0.000">9.0.000</option>
-                                    <option value="9.0.100">9.0.100</option>
-                                    <option value="9.0.200">9.0.200</option>
-                                </select>
-                            </div>
-                        </label>
-                    </div>
-
                     <!-- VxRail for VCF 9.1 (HCI deployments) -->
                     <div class="checkbox-group" id="vcf91VxrailCheckboxGroup" style="display:none; margin-bottom:12px;">
                         <label class="checkbox-label">
@@ -2587,10 +2571,6 @@
                 if (vcf90Chk && vcf90Chk.checked && document.getElementById('vcf90') && !document.getElementById('vcf90').value) {
                     errors.push('VCF 9.0 version must be selected');
                 }
-                if (document.getElementById('vcf90VxrailCheck') && document.getElementById('vcf90VxrailCheck').checked && document.getElementById('vcf90Vxrail') && !document.getElementById('vcf90Vxrail').value) {
-                    errors.push('VxRail version must be selected');
-                }
-
                 if (vcf91Chk && vcf91Chk.checked && document.getElementById('vcf91') && !document.getElementById('vcf91').value) {
                     errors.push('VCF 9.1 version must be selected');
                 }
@@ -3746,14 +3726,10 @@
                 });
                 // Hide both VxRail groups first, then show the relevant one
                 resetVxRailGroup('vcf52VxrailCheckboxGroup', 'vcf52VxrailCheck', 'vcf52VxrailDropdown', 'vcf52Vxrail');
-                resetVxRailGroup('vcf90VxrailCheckboxGroup', 'vcf90VxrailCheck', 'vcf90VxrailDropdown', 'vcf90Vxrail');
                 resetVxRailGroup('vcf91VxrailCheckboxGroup', 'vcf91VxrailCheck', 'vcf91VxrailDropdown', 'vcf91Vxrail');
                 if (checkboxId === 'vcf52Check') {
                     var g52 = document.getElementById('vcf52VxrailCheckboxGroup');
                     if (g52) g52.style.display = 'block';
-                } else if (checkboxId === 'vcf90Check') {
-                    var g90 = document.getElementById('vcf90VxrailCheckboxGroup');
-                    if (g90) g90.style.display = 'block';
                 } else if (checkboxId === 'vcf91Check') {
                     var g91 = document.getElementById('vcf91VxrailCheckboxGroup');
                     if (g91) g91.style.display = 'block';
@@ -3787,8 +3763,6 @@
                 // Hide VxRail group for this VCF version
                 if (checkboxId === 'vcf52Check') {
                     resetVxRailGroup('vcf52VxrailCheckboxGroup', 'vcf52VxrailCheck', 'vcf52VxrailDropdown', 'vcf52Vxrail');
-                } else if (checkboxId === 'vcf90Check') {
-                    resetVxRailGroup('vcf90VxrailCheckboxGroup', 'vcf90VxrailCheck', 'vcf90VxrailDropdown', 'vcf90Vxrail');
                 } else if (checkboxId === 'vcf91Check') {
                     resetVxRailGroup('vcf91VxrailCheckboxGroup', 'vcf91VxrailCheck', 'vcf91VxrailDropdown', 'vcf91Vxrail');
                 }
@@ -4546,42 +4520,34 @@
             } else if (pathTitle === 'VCF 9.0 to VCF 9.1 (VCF Automation not included)') {
                 saveVcfSourceComponentVersions();
                 const vcf90Version = (document.getElementById('vcf90') && document.getElementById('vcf90').value) || '9.0';
-                const vcf90VxrailSelected = document.getElementById('vcf90VxrailCheck') ? document.getElementById('vcf90VxrailCheck').checked : false;
-                const vcf90VxrailVersion = document.getElementById('vcf90Vxrail') ? document.getElementById('vcf90Vxrail').value : '';
                 localStorage.setItem('vcf-version', '9.0');
                 localStorage.setItem('vcf-detailed-version', vcf90Version);
-                localStorage.setItem('vxrail-selected', vcf90VxrailSelected.toString());
-                localStorage.setItem('vxrail-version', vcf90VxrailVersion);
+                localStorage.setItem('vxrail-selected', 'false');
+                localStorage.removeItem('vxrail-version');
                 window.location.href = 'VCF-9.0-to-VCF-9.1-(VCF-Automation-not-included).html';
             } else if (pathTitle === 'VCF 9.0 to VCF 9.1 (VCF Automation included)') {
                 saveVcfSourceComponentVersions();
                 const vcf90Version = (document.getElementById('vcf90') && document.getElementById('vcf90').value) || '9.0';
-                const vcf90VxrailSelected = document.getElementById('vcf90VxrailCheck') ? document.getElementById('vcf90VxrailCheck').checked : false;
-                const vcf90VxrailVersion = document.getElementById('vcf90Vxrail') ? document.getElementById('vcf90Vxrail').value : '';
                 localStorage.setItem('vcf-version', '9.0');
                 localStorage.setItem('vcf-detailed-version', vcf90Version);
-                localStorage.setItem('vxrail-selected', vcf90VxrailSelected.toString());
-                localStorage.setItem('vxrail-version', vcf90VxrailVersion);
+                localStorage.setItem('vxrail-selected', 'false');
+                localStorage.removeItem('vxrail-version');
                 window.location.href = 'VCF-9.0-to-VCF-9.1-(VCF-Automation-included).html';
             } else if (pathTitle === 'VCF 9.0 to VCF 9.1 (Instance)') {
                 saveVcfSourceComponentVersions();
                 const vcf90Version = (document.getElementById('vcf90') && document.getElementById('vcf90').value) || '9.0';
-                const vcf90VxrailSelected = document.getElementById('vcf90VxrailCheck') ? document.getElementById('vcf90VxrailCheck').checked : false;
-                const vcf90VxrailVersion = document.getElementById('vcf90Vxrail') ? document.getElementById('vcf90Vxrail').value : '';
                 localStorage.setItem('vcf-version', '9.0');
                 localStorage.setItem('vcf-detailed-version', vcf90Version);
-                localStorage.setItem('vxrail-selected', vcf90VxrailSelected.toString());
-                localStorage.setItem('vxrail-version', vcf90VxrailVersion);
+                localStorage.setItem('vxrail-selected', 'false');
+                localStorage.removeItem('vxrail-version');
                 window.location.href = 'VCF-9.0-to-VCF-9.1-(VCF-Instance).html';
             } else if (pathTitle === 'VCF 9.0 to VCF 9.1 (Workload Domain)') {
                 saveVcfSourceComponentVersions();
                 const vcf90Version = (document.getElementById('vcf90') && document.getElementById('vcf90').value) || '9.0';
-                const vcf90VxrailSelected = document.getElementById('vcf90VxrailCheck') ? document.getElementById('vcf90VxrailCheck').checked : false;
-                const vcf90VxrailVersion = document.getElementById('vcf90Vxrail') ? document.getElementById('vcf90Vxrail').value : '';
                 localStorage.setItem('vcf-version', '9.0');
                 localStorage.setItem('vcf-detailed-version', vcf90Version);
-                localStorage.setItem('vxrail-selected', vcf90VxrailSelected.toString());
-                localStorage.setItem('vxrail-version', vcf90VxrailVersion);
+                localStorage.setItem('vxrail-selected', 'false');
+                localStorage.removeItem('vxrail-version');
                 window.location.href = 'VCF-9.0-to-VCF-9.1-(Workload-Domain).html';
             } else if (pathTitle.startsWith('VCF 9.1.0 to VCF 9.1.1 (VCF Automation not included)') || pathTitle.startsWith('VCF 9.1.1 to VCF 9.1.1 (VCF Automation not included)')) {
                 saveVcfSourceComponentVersions();
@@ -4688,7 +4654,7 @@
             const checkboxIds = [
                 'vcenterCheck','esxCheck','operationsCheck','automationCheck',
                 'nsxCheck','vxrailCheck','vcdCheck','replicationCheck','srmCheck',
-                'vcf52Check','vcf52VxrailCheck','vcf90Check','vcf90VxrailCheck','vcf91Check','vcf91VxrailCheck',
+                'vcf52Check','vcf52VxrailCheck','vcf90Check','vcf91Check','vcf91VxrailCheck',
                 'vcfVcenterCheck','vcfOperationsCheck','vcfNsxCheck','vcfAutomationCheck',
                 'supervisorCheck','aviCheck','dsmCheck',
                 'vcfSupervisorCheck','vcfAviCheck','vcfDsmCheck','vcfReplicationCheck','vcfSrmCheck'
@@ -4701,7 +4667,7 @@
             // Reset all version selects to default
             const selectIds = [
                 'vcenter','vcfVcenter','esx','operations','automation','nsx','vxrail',
-                'vcf52','vcf52Vxrail','vcf90','vcf90Vxrail','vcf91','vcf91Vxrail',
+                'vcf52','vcf52Vxrail','vcf90','vcf91','vcf91Vxrail',
                 'vcfOperations','vcfNsx','vcfAutomation',
                 'targetVcf91Version','vcfTargetVcf91Version',
                 'supervisorVer','vksVer','vkrVer','avi','dsmVer','replicationVer','srmVer',
@@ -4723,7 +4689,7 @@
             const dropdownIds = [
                 'vcenterDropdown','esxDropdown','operationsDropdown','automationDropdown',
                 'nsxDropdown','vxrailDropdown','replicationDropdown','srmDropdown',
-                'vcf52Dropdown','vcf52VxrailDropdown','vcf90Dropdown','vcf90VxrailDropdown','vcf91Dropdown','vcf91VxrailDropdown',
+                'vcf52Dropdown','vcf52VxrailDropdown','vcf90Dropdown','vcf91Dropdown','vcf91VxrailDropdown',
                 'vcfVcenterDropdown','vcfOperationsDropdown','vcfNsxDropdown','vcfAutomationDropdown',
                 'supervisorDropdown','vksDropdownContainer','aviDropdown','dsmDropdown',
                 'vcfSupervisorDropdown','vcfVksDropdownContainer','vcfAviDropdown','vcfDsmDropdown',
