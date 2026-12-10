@@ -1486,6 +1486,12 @@
                     </label>
                 </div>
 
+                <div class="checkbox-group" id="vsphereRecoveryModeGroup" style="margin-top:12px; padding:10px 12px; border-left:3px solid #0072a3; background:rgba(0,114,163,0.05);">
+                    <strong>Protection and Recovery deployment:</strong>
+                    <label style="margin-left:12px;"><input type="radio" name="vsphereRecoveryMode" id="vsphereRecoverySeparate" value="separate" checked onchange="setRecoveryMode('vsphere', 'separate')"> Separate appliances</label>
+                    <label style="margin-left:12px;"><input type="radio" name="vsphereRecoveryMode" id="vsphereRecoveryCombined" value="combined" onchange="setRecoveryMode('vsphere', 'combined')"> Combined Protection and Recovery Appliance</label>
+                </div>
+
                 <!-- vSphere Replication -->
                 <div class="checkbox-group" id="replicationCheckboxGroup">
                     <label class="checkbox-label">
@@ -1516,6 +1522,21 @@
                         <span class="vcf-tooltip-container" tabindex="0">
                             <span class="vcf-tooltip-icon">ⓘ</span>
                             <span class="vcf-tooltip-box">The list of available versions depends on the selected vCenter version.</span>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="checkbox-group" id="protectionRecoveryCheckboxGroup" style="display:none;">
+                    <label class="checkbox-label">
+                        <span>Protection and Recovery Appliance</span>
+                        <div class="version-dropdown" id="protectionRecoveryDropdown">
+                            <select id="protectionRecoveryVer" onchange="syncProtectionRecoveryVer('vsphere'); updateAvailablePaths();">
+                                <option value="">-- Select Version --</option>
+                            </select>
+                        </div>
+                        <span class="vcf-tooltip-container" tabindex="0">
+                            <span class="vcf-tooltip-icon">ⓘ</span>
+                            <span class="vcf-tooltip-box">Only versions supported with the selected vCenter are listed.</span>
                         </span>
                     </label>
                 </div>
@@ -1665,14 +1686,14 @@
                             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
                         </div>
                         <div class="intent-card-title">
-                            Upgrade to VVF (No VCF Management Services)
+                            Standalone vSphere Upgrade to VVF
                             <span class="vcf-tooltip-container" onclick="event.stopPropagation();" tabindex="0">
                                 <span class="vcf-tooltip-icon">ⓘ</span>
-                                <span class="vcf-tooltip-box"><strong>vSphere Foundation (VVF)</strong> provides vSphere, vCenter, Tanzu, and Aria Operations with/without deploying VCF Management Services or a VCF Fleet.</span>
+                                <span class="vcf-tooltip-box"><strong>vSphere Foundation (VVF)</strong> provides a standalone vSphere upgrade path with the option to deploy VCF Management Services.</span>
                             </span>
                         </div>
                         <div class="intent-card-desc">
-                            Upgrade vSphere and VCF Operations to VVF without deploying VCF Management Services
+                            Upgrade vSphere to VVF with optional VCF Management Services
                         </div>
                     </div>
 
@@ -1951,6 +1972,12 @@
                     </div>
                 </div>
 
+                <div class="checkbox-group" id="vcfRecoveryModeGroup" style="margin-top:12px; padding:10px 12px; border-left:3px solid #0072a3; background:rgba(0,114,163,0.05);">
+                    <strong>Protection and Recovery deployment:</strong>
+                    <label style="margin-left:12px;"><input type="radio" name="vcfRecoveryMode" id="vcfRecoverySeparate" value="separate" checked onchange="setRecoveryMode('vcf', 'separate')"> Separate appliances</label>
+                    <label style="margin-left:12px;"><input type="radio" name="vcfRecoveryMode" id="vcfRecoveryCombined" value="combined" onchange="setRecoveryMode('vcf', 'combined')"> Combined Protection and Recovery Appliance</label>
+                </div>
+
                 <!-- vSphere Replication for VCF -->
                 <div class="checkbox-group" id="vcfReplicationCheckboxGroup">
                     <label class="checkbox-label">
@@ -1981,6 +2008,21 @@
                         <span class="vcf-tooltip-container" tabindex="0">
                             <span class="vcf-tooltip-icon">ⓘ</span>
                             <span class="vcf-tooltip-box">The list of available versions depends on the selected vCenter version.</span>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="checkbox-group" id="vcfProtectionRecoveryCheckboxGroup" style="display:none;">
+                    <label class="checkbox-label">
+                        <span>Protection and Recovery Appliance</span>
+                        <div class="version-dropdown" id="vcfProtectionRecoveryDropdown">
+                            <select id="vcfProtectionRecoveryVer" onchange="syncProtectionRecoveryVer('vcf'); updateVCFPath();">
+                                <option value="">-- Select Version --</option>
+                            </select>
+                        </div>
+                        <span class="vcf-tooltip-container" tabindex="0">
+                            <span class="vcf-tooltip-icon">ⓘ</span>
+                            <span class="vcf-tooltip-box">Only versions supported with the selected VCF/vCenter target are listed.</span>
                         </span>
                     </label>
                 </div>
@@ -2526,6 +2568,11 @@
                 if (srmChk && srmChk.checked && document.getElementById('srmVer') && !document.getElementById('srmVer').value) {
                     errors.push('Site Recovery Manager (SRM) / VMware Live Recovery version must be selected');
                 }
+                var vsphereRecoveryCombined = document.getElementById('vsphereRecoveryCombined');
+                var protectionRecoveryVer = document.getElementById('protectionRecoveryVer');
+                if (vsphereRecoveryCombined && vsphereRecoveryCombined.checked && protectionRecoveryVer && !protectionRecoveryVer.value) {
+                    errors.push('Protection and Recovery Appliance version must be selected');
+                }
 
                 var supChk = document.getElementById('supervisorCheck');
                 if (supChk && supChk.checked) {
@@ -2618,6 +2665,11 @@
                 var vcfSrmChk = document.getElementById('vcfSrmCheck');
                 if (vcfSrmChk && vcfSrmChk.checked && document.getElementById('vcfSrmVer') && !document.getElementById('vcfSrmVer').value) {
                     errors.push('Site Recovery Manager (SRM) / VMware Live Recovery version must be selected');
+                }
+                var vcfRecoveryCombined = document.getElementById('vcfRecoveryCombined');
+                var vcfProtectionRecoveryVer = document.getElementById('vcfProtectionRecoveryVer');
+                if (vcfRecoveryCombined && vcfRecoveryCombined.checked && vcfProtectionRecoveryVer && !vcfProtectionRecoveryVer.value) {
+                    errors.push('Protection and Recovery Appliance version must be selected');
                 }
 
                 var vcfTgtVerSelect = document.getElementById('vcfTargetVcf91Version');
@@ -3007,6 +3059,59 @@
             if (vcfSrmVer && srmVer) srmVer.value = vcfSrmVer.value;
         }
 
+        function recoveryDebugLog(message, details) {
+            try {
+                var enabled = new URLSearchParams(window.location.search).get('debug') === 'recovery';
+                if (enabled && window.console && typeof console.info === 'function') {
+                    console.info('[Recovery debug] ' + message, details || '');
+                }
+            } catch (error) {
+                // Diagnostics must never affect planner behavior.
+            }
+        }
+
+        function syncProtectionRecoveryVer(scope) {
+            var combined = document.getElementById(scope === 'vcf' ? 'vcfProtectionRecoveryVer' : 'protectionRecoveryVer');
+            var replication = document.getElementById(scope === 'vcf' ? 'vcfReplicationVer' : 'replicationVer');
+            var srm = document.getElementById(scope === 'vcf' ? 'vcfSrmVer' : 'srmVer');
+            if (combined && replication) replication.value = combined.value;
+            if (combined && srm) srm.value = combined.value;
+        }
+
+        function setRecoveryMode(scope, mode) {
+            var isVcf = scope === 'vcf';
+            var replicationGroup = document.getElementById(isVcf ? 'vcfReplicationCheckboxGroup' : 'replicationCheckboxGroup');
+            var srmGroup = document.getElementById(isVcf ? 'vcfSrmCheckboxGroup' : 'srmCheckboxGroup');
+            var combinedGroup = document.getElementById(isVcf ? 'vcfProtectionRecoveryCheckboxGroup' : 'protectionRecoveryCheckboxGroup');
+            var replicationCheck = document.getElementById(isVcf ? 'vcfReplicationCheck' : 'replicationCheck');
+            var srmCheck = document.getElementById(isVcf ? 'vcfSrmCheck' : 'srmCheck');
+            var replicationDropdown = document.getElementById(isVcf ? 'vcfReplicationDropdown' : 'replicationDropdown');
+            var srmDropdown = document.getElementById(isVcf ? 'vcfSrmDropdown' : 'srmDropdown');
+            var combinedDropdown = document.getElementById(isVcf ? 'vcfProtectionRecoveryDropdown' : 'protectionRecoveryDropdown');
+            if (!replicationGroup || !srmGroup || !combinedGroup) return;
+
+            var combined = mode === 'combined';
+            replicationGroup.style.display = combined ? 'none' : '';
+            srmGroup.style.display = combined ? 'none' : '';
+            combinedGroup.style.display = combined ? '' : 'none';
+            if (combinedDropdown) combinedDropdown.classList.toggle('hidden', !combined);
+            if (combined) {
+                if (replicationCheck) replicationCheck.checked = false;
+                if (srmCheck) srmCheck.checked = false;
+                if (replicationDropdown) replicationDropdown.classList.add('hidden');
+                if (srmDropdown) srmDropdown.classList.add('hidden');
+            }
+            recoveryDebugLog('Mode changed', {
+                scope: scope,
+                mode: mode,
+                combinedVersion: document.getElementById(isVcf ? 'vcfProtectionRecoveryVer' : 'protectionRecoveryVer')?.value || '',
+                replicationVisible: replicationGroup.style.display !== 'none',
+                srmVisible: srmGroup.style.display !== 'none'
+            });
+            if (typeof updateAvailablePaths === 'function' && !isVcf) updateAvailablePaths();
+            if (typeof updateVCFPath === 'function' && isVcf) updateVCFPath();
+        }
+
         function onVcfSupervisorCheckChange() {
             var vcfSupChk = document.getElementById('vcfSupervisorCheck');
             var vcfSupCard = document.getElementById('vcfSupervisorDynamicCard');
@@ -3154,6 +3259,19 @@
             var vsSrmChk  = document.getElementById('srmCheck') && document.getElementById('srmCheck').checked;
             var srmChk    = (startingPoint === 'vcf') ? vcfSrmChk : vsSrmChk;
 
+            var vsphereRecoveryCombined = document.getElementById('vsphereRecoveryCombined') && document.getElementById('vsphereRecoveryCombined').checked;
+            var vcfRecoveryCombined = document.getElementById('vcfRecoveryCombined') && document.getElementById('vcfRecoveryCombined').checked;
+            var recoveryCombined = (startingPoint === 'vcf') ? vcfRecoveryCombined : vsphereRecoveryCombined;
+            var vsProtectionRecoveryVer = document.getElementById('protectionRecoveryVer') ? document.getElementById('protectionRecoveryVer').value : '';
+            var vcfProtectionRecoveryVer = document.getElementById('vcfProtectionRecoveryVer') ? document.getElementById('vcfProtectionRecoveryVer').value : '';
+            var protectionRecoveryVer = (startingPoint === 'vcf') ? (vcfProtectionRecoveryVer || vsProtectionRecoveryVer) : (vsProtectionRecoveryVer || vcfProtectionRecoveryVer);
+            if (recoveryCombined && protectionRecoveryVer) {
+                repChk = true;
+                srmChk = true;
+                repVer = protectionRecoveryVer;
+                srmVer = protectionRecoveryVer;
+            }
+
             var vsSupRec  = document.getElementById('supervisorRecommendation') ? document.getElementById('supervisorRecommendation').value : 'minimum';
             var vcfSupRec = document.getElementById('vcfSupervisorRecommendation') ? document.getElementById('vcfSupervisorRecommendation').value : 'minimum';
             var supRec    = (startingPoint === 'vcf') ? vcfSupRec : vsSupRec;
@@ -3183,6 +3301,9 @@
             localStorage.setItem('replication-version',  persistedRepVer);
             localStorage.setItem('srm-selected',         srmChk ? 'true' : 'false');
             localStorage.setItem('srm-version',          persistedSrmVer);
+            localStorage.setItem('protection-recovery-mode', recoveryCombined ? 'combined' : 'separate');
+            localStorage.setItem('protection-recovery-selected', recoveryCombined && !!protectionRecoveryVer ? 'true' : 'false');
+            localStorage.setItem('protection-recovery-version', recoveryCombined ? protectionRecoveryVer : '');
             localStorage.setItem('use-recommended-path', (supRec === 'recommended') ? 'true' : 'false');
             localStorage.setItem('operations-selected', (startingPoint === 'vsphere' && vsOpsChk) ? 'true' : 'false');
 
@@ -4672,6 +4793,7 @@
                 'targetVcf91Version','vcfTargetVcf91Version',
                 'supervisorVer','vksVer','vkrVer','avi','dsmVer','replicationVer','srmVer',
                 'vcfSupervisorVer','vcfVksVer','vcfVkrVer','vcfAviVer','vcfDsmVer','vcfReplicationVer','vcfSrmVer',
+                'protectionRecoveryVer','vcfProtectionRecoveryVer',
                 'haproxy','vcfHaproxy'
             ];
             selectIds.forEach(id => {
@@ -4693,12 +4815,19 @@
                 'vcfVcenterDropdown','vcfOperationsDropdown','vcfNsxDropdown','vcfAutomationDropdown',
                 'supervisorDropdown','vksDropdownContainer','aviDropdown','dsmDropdown',
                 'vcfSupervisorDropdown','vcfVksDropdownContainer','vcfAviDropdown','vcfDsmDropdown',
-                'vcfReplicationDropdown','vcfSrmDropdown'
+                'vcfReplicationDropdown','vcfSrmDropdown','protectionRecoveryDropdown','vcfProtectionRecoveryDropdown'
             ];
             dropdownIds.forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.classList.add('hidden');
             });
+
+            ['vsphereRecoverySeparate', 'vcfRecoverySeparate'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.checked = true;
+            });
+            setRecoveryMode('vsphere', 'separate');
+            setRecoveryMode('vcf', 'separate');
 
             // Hide dynamic cards and warning boxes
             ['vcfSubComponentsGroup', 'supervisorDynamicCard', 'vcfSupervisorDynamicCard', 'vcfSupervisorVerContainer', 'supervisorVerContainer', 'supervisorVcWarning', 'vcfSupervisorVcWarning', 'haproxyWarningBox', 'vcfHaproxyWarningBox', 'haproxyRow', 'vcfHaproxyRow'].forEach(id => {
@@ -6013,6 +6142,7 @@
         filterSelect(document.getElementById('automation'), allowedAuto, autoFallback);
 
         if (typeof window.filterVcfDsmOptions === 'function') window.filterVcfDsmOptions();
+        if (typeof window.filterVsphereDropdownsBasedOnVc === 'function') window.filterVsphereDropdownsBasedOnVc();
     };
 
     window.filterVcfDsmOptions = function() {
@@ -6055,9 +6185,16 @@
         var data = window._compatData;
         var compatData = data && data.compatibility ? data.compatibility : {};
 
-        var vcSel = document.getElementById('vcenter');
-        var vcCheck = document.getElementById('vcenterCheck');
+        var startingPoint = (document.getElementById('startingPoint') ? document.getElementById('startingPoint').value : 'vsphere');
+        var vcSel = document.getElementById(startingPoint === 'vcf' ? 'vcfVcenter' : 'vcenter');
+        var vcCheck = document.getElementById(startingPoint === 'vcf' ? 'vcfVcenterCheck' : 'vcenterCheck');
         var vcVal = (vcCheck && vcCheck.checked && vcSel) ? (vcSel.value || '').trim() : '';
+        recoveryDebugLog('Starting interoperability filter', {
+            startingPoint: startingPoint,
+            vcenterChecked: !!(vcCheck && vcCheck.checked),
+            vcenterVersion: vcVal,
+            compatibilityLoaded: !!data
+        });
 
         var targetSelects = [
             { id: 'esx', pair: 'vcenter_esx' },
@@ -6071,6 +6208,8 @@
             { id: 'vcfReplicationVer', pair: 'vcenter_replication' },
             { id: 'srmVer', pair: 'vcenter_vlr' },
             { id: 'vcfSrmVer', pair: 'vcenter_vlr' },
+            { id: 'protectionRecoveryVer', pair: 'vcenter_vlr' },
+            { id: 'vcfProtectionRecoveryVer', pair: 'vcenter_vlr' },
             { id: 'avi', pair: 'vcenter_avi' },
             { id: 'vcfAviVer', pair: 'vcenter_avi' }
         ];
@@ -6172,6 +6311,20 @@
             var colRes = findBestCompatKeyLocal(pairMatrix, vcVal);
             var colKey = colRes.key;
             var vcMap = (pairMatrix && colKey) ? pairMatrix[colKey] : null;
+            var visibleBeforeFilter = Array.from(sel.options).filter(function(opt) { return !!opt.value; }).length;
+            var allowedByInterop = vcMap ? Object.keys(vcMap).filter(function(version) {
+                var raw = vcMap[version];
+                return (typeof raw === 'object' ? raw.s : raw) === 'yes';
+            }).length : 0;
+            recoveryDebugLog('Filtering version selector', {
+                selector: item.id,
+                pair: item.pair,
+                selectedVcenter: vcVal,
+                matrixColumn: colKey,
+                matrixFound: !!vcMap,
+                optionsBefore: visibleBeforeFilter,
+                interopAllowedVersions: allowedByInterop
+            });
 
             Array.from(sel.options).forEach(function(opt) {
                 if (!opt.value) {
@@ -6194,6 +6347,23 @@
             if (sel.value && sel.options[sel.selectedIndex] && (sel.options[sel.selectedIndex].disabled || sel.options[sel.selectedIndex].style.display === 'none')) {
                 sel.value = '';
             }
+                if (item.id === 'protectionRecoveryVer' || item.id === 'vcfProtectionRecoveryVer') {
+                    var selectorStyle = window.getComputedStyle ? window.getComputedStyle(sel) : null;
+                    var selectorParent = sel.parentElement;
+                    var parentStyle = selectorParent && window.getComputedStyle ? window.getComputedStyle(selectorParent) : null;
+                    var selectorRect = typeof sel.getBoundingClientRect === 'function' ? sel.getBoundingClientRect() : null;
+                    recoveryDebugLog('Combined selector result', {
+                        selector: item.id,
+                        optionsAfter: Array.from(sel.options).filter(function(opt) { return !!opt.value && !opt.disabled && opt.style.display !== 'none'; }).length,
+                        selectedValue: sel.value || '',
+                        selectorDisplay: selectorStyle ? selectorStyle.display : 'unknown',
+                        parentDisplay: parentStyle ? parentStyle.display : 'unknown',
+                        selectorWidth: selectorRect ? selectorRect.width : 'unknown',
+                        selectorHeight: selectorRect ? selectorRect.height : 'unknown',
+                        selectorHidden: !!sel.hidden,
+                        parentHidden: !!(selectorParent && selectorParent.hidden)
+                    });
+                }
         });
     };
 
@@ -6392,9 +6562,38 @@
                 var repVers = ((data.versions && data.versions['replication']) || []).filter(minVer8);
                 populateSorted('replicationVer',    repVers);
                 populateSorted('vcfReplicationVer', repVers);
-                var srmAndVlrVers = (((data.versions && data.versions['srm']) || []).concat((data.versions && data.versions['vlr']) || [])).filter(minVer8);
+                var srmAndVlrVers = (((data.versions && data.versions['srm']) || []).concat((data.versions && data.versions['vlr']) || []))
+                    .filter(function(v) {
+                        var value = String(v.value || '').trim();
+                        // VCF 9.1 upgrade paths support the VLSR 9.0.x and
+                        // Protection and Recovery 9.1.x product line, not
+                        // historical standalone SRM 4/5/6/8 releases.
+                        return /^VLSR\s+9\.0(?:\.|$)/i.test(value) || /^9\.1\./.test(value);
+                    });
                 populateSorted('srmVer',            srmAndVlrVers);
                 populateSorted('vcfSrmVer',         srmAndVlrVers);
+                // Combined Protection and Recovery uses the 9.1 appliance releases,
+                // not the separate SRM/VMware Live Recovery releases in the shared list.
+                // Keep the matrix value unchanged while giving the combined selector
+                // a product-specific label.
+                var protectionRecoveryVers = ((data.versions && data.versions['vlr']) || [])
+                    .filter(function(v) {
+                        var value = String(v.value || '').trim();
+                        return /^9\.1\./.test(value);
+                    })
+                    .map(function(v) {
+                        var value = String(v.value || '').trim();
+                        var label = 'Protection and Recovery ' + value;
+                        return Object.assign({}, v, { label: label });
+                    });
+                populateSorted('protectionRecoveryVer',    protectionRecoveryVers);
+                populateSorted('vcfProtectionRecoveryVer', protectionRecoveryVers);
+                recoveryDebugLog('Populated recovery version sources', {
+                    replicationOptions: repVers.length,
+                    srmAndVlrOptions: srmAndVlrVers.length,
+                    combinedOptions: protectionRecoveryVers.length,
+                    combinedValues: protectionRecoveryVers.slice(0, 12).map(function(v) { return v.value; })
+                });
 
                 // ── Main product dropdowns ── pulled from compat-data ───────
                 // Exclude versions prior to 8.0U3 for vCenter and ESX
@@ -7187,6 +7386,9 @@
                 var data = window._compatData;
                 if (data) {
                     populateAddonVersionDropdowns(data);
+                    if (typeof window.filterVsphereDropdownsBasedOnVc === 'function') {
+                        window.filterVsphereDropdownsBasedOnVc();
+                    }
                     if (typeof checkVersionsAndToggleOptions === 'function') {
                         checkVersionsAndToggleOptions();
                     }
@@ -7196,6 +7398,9 @@
                     if (typeof window.loadK8sMatrixData === 'function') {
                         window.loadK8sMatrixData().then(function() {
                             populateAddonVersionDropdowns(data);
+                            if (typeof window.filterVsphereDropdownsBasedOnVc === 'function') {
+                                window.filterVsphereDropdownsBasedOnVc();
+                            }
                             if (typeof window.filterK8sDropdownsBasedOnVc === 'function') {
                                 window.filterK8sDropdownsBasedOnVc();
                             }
@@ -7369,7 +7574,7 @@
    (some browsers ignore display:none on <option>). Avi, VKS and Supervisor use their own
    version schemes, so they are not touched. */
 (function () {
-    var IDS = ['vcfNsx', 'vcfOperations', 'vcfAutomation', 'vcfReplicationVer', 'vcfSrmVer', 'vcfDsmVer'];
+    var IDS = ['vcfNsx', 'vcfOperations', 'vcfAutomation', 'vcfReplicationVer', 'vcfSrmVer', 'vcfProtectionRecoveryVer', 'vcfDsmVer'];
     function isVcf9Source() {
         var sp = document.getElementById('startingPoint');
         if (!sp || sp.value !== 'vcf') return false;

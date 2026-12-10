@@ -1822,11 +1822,17 @@ function abbrev(v) {
             if (dsmSelected) {
                 html += `<li><span class="badge included">✓ VMware Data Services Manager</span>${dsmVersion ? ' <span class="badge version">v' + abbrev(dsmVersion) + '</span>' : ''}</li>`;
             }
-            if (replicationSelected) {
-                html += `<li><span class="badge included">✓ vSphere Replication</span>${replicationVersion ? ' <span class="badge version">v' + abbrev(replicationVersion) + '</span>' : ''}</li>`;
-            }
-            if (srmSelected) {
-                html += `<li><span class="badge included">✓ Site Recovery Manager / VMware Live Recovery</span>${srmVersion ? ' <span class="badge version">v' + abbrev(srmVersion) + '</span>' : ''}</li>`;
+            const protectionRecoveryCombined = localStorage.getItem('protection-recovery-mode') === 'combined';
+            if (protectionRecoveryCombined && (replicationSelected || srmSelected)) {
+                const protectionRecoveryVersion = localStorage.getItem('protection-recovery-version') || srmVersion || replicationVersion || '';
+                html += `<li><span class="badge included">✓ Protection and Recovery Appliance</span>${protectionRecoveryVersion ? ' <span class="badge version">v' + abbrev(protectionRecoveryVersion) + '</span>' : ''}</li>`;
+            } else {
+                if (replicationSelected) {
+                    html += `<li><span class="badge included">✓ vSphere Replication</span>${replicationVersion ? ' <span class="badge version">v' + abbrev(replicationVersion) + '</span>' : ''}</li>`;
+                }
+                if (srmSelected) {
+                    html += `<li><span class="badge included">✓ Site Recovery Manager / VMware Live Recovery</span>${srmVersion ? ' <span class="badge version">v' + abbrev(srmVersion) + '</span>' : ''}</li>`;
+                }
             }
             const targetVer = window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '9.1.0.0';
             const _mainRnUrl = (catalogExact(targetVer) || {}).main_release_notes;   // GA / roll-up builds: one link instead of per-component links
@@ -2492,11 +2498,11 @@ function abbrev(v) {
                         const curRepVer = (localStorage.getItem('replication-version') || (typeof window.replicationVersion !== 'undefined' ? window.replicationVersion : '') || '').trim();
                         const tgtRepVer = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '9.1.0').trim();
                         const isTarget911 = isVerGte(tgtRepVer, '9.1.1');
-                        const convergenceBuild = isTarget911 ? '9.1.1.0100' : '9.1.0.0';
+                        const convergenceBuild = isVerGte(tgtRepVer, '9.1.2') ? '9.1.2.0' : (isTarget911 ? '9.1.1.0100' : '9.1.0.0');
                         const repCat = getDrCategory(curRepVer);
                         // Interop matrix cross-check (vSphere Replication / Protection and Recovery): a source the rules above call
                         // 'direct' can still need an intermediate hop for some targets (e.g. 9.0.3.0 -> 9.0.5.0 -> 9.1.0.0).
-                        if (repCat === 'direct') pushHopPhase(phases, 'replication', 'vSphere Replication', curRepVer.replace(/^(vlsr|srm|v)\s*/i, ''), isTarget911 ? '9.1.1.0' : '9.1.0.0', 'replication_prereq');
+                        if (repCat === 'direct') pushHopPhase(phases, 'replication', 'vSphere Replication', curRepVer.replace(/^(vlsr|srm|v)\s*/i, ''), convergenceBuild, 'replication_prereq');
 
                         if (repCat === 'pre_8_6') {
                             phases.push({
@@ -2740,7 +2746,7 @@ function abbrev(v) {
                         const curSrmVer = (localStorage.getItem('srm-version') || (typeof window.srmVersion !== 'undefined' ? window.srmVersion : '') || '').trim();
                         const tgtSrmVer = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '9.1.0').trim();
                         const isTarget911 = isVerGte(tgtSrmVer, '9.1.1');
-                        const convergenceBuild = isTarget911 ? '9.1.1.0100' : '9.1.0.0';
+                        const convergenceBuild = isVerGte(tgtSrmVer, '9.1.2') ? '9.1.2.0' : (isTarget911 ? '9.1.1.0100' : '9.1.0.0');
                         const srmCat = getSrmDrCategory(curSrmVer);
 
                         if (srmCat === 'pre_8_6') {
@@ -3028,6 +3034,17 @@ function abbrev(v) {
             const filteredCurrentPhases = filterAlreadyCurrentUpgradePhases(phases);
             phases.length = 0;
             phases.push(...filteredCurrentPhases);
+
+            const _drTargetVersion = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '').trim().replace(/^v/i, '');
+            const _drReplicationVersion = (localStorage.getItem('replication-version') || '').trim().replace(/^v/i, '');
+            const _drSrmVersion = (localStorage.getItem('srm-version') || '').trim().replace(/^v/i, '');
+            if (_drTargetVersion && _drReplicationVersion && _drSrmVersion &&
+                isVerGte(_drReplicationVersion, _drTargetVersion) && isVerGte(_drSrmVersion, _drTargetVersion)) {
+                const _drPhaseIds = ['replication', 'srm', 'dr_converge', 'replication_prereq', 'srm_prereq'];
+                for (let _i = phases.length - 1; _i >= 0; _i--) {
+                    if (_drPhaseIds.includes(phases[_i].componentId)) phases.splice(_i, 1);
+                }
+            }
 
             // Renumber all phases to ensure sequential numbering
             phases.forEach((phase, index) => {
@@ -4166,11 +4183,16 @@ function abbrev(v) {
                 const _dsmVer = (typeof dsmVersion !== 'undefined' && dsmVersion) || localStorage.getItem('dsm-version') || '';
                 html += `<li><span class="badge included">✓ VMware Data Services Manager</span>${_dsmVer ? ' <span class="badge version">v' + abbrev(_dsmVer) + '</span>' : ''}</li>`;
             }
-            if (typeof replicationSelected !== 'undefined' && replicationSelected || (typeof window.selectedAdvancedProducts !== 'undefined' && window.selectedAdvancedProducts && window.selectedAdvancedProducts['replication'] === true) || (localStorage.getItem('replication-selected') === 'true') || !!(localStorage.getItem('replication-version'))) {
+            const protectionRecoveryCombinedSummary = localStorage.getItem('protection-recovery-mode') === 'combined';
+            if (protectionRecoveryCombinedSummary && ((typeof replicationSelected !== 'undefined' && replicationSelected) || (typeof srmSelected !== 'undefined' && srmSelected))) {
+                const protectionRecoverySummaryVersion = localStorage.getItem('protection-recovery-version') || localStorage.getItem('srm-version') || localStorage.getItem('replication-version') || '';
+                html += `<li><span class="badge included">✓ Protection and Recovery Appliance</span>${protectionRecoverySummaryVersion ? ' <span class="badge version">v' + abbrev(protectionRecoverySummaryVersion) + '</span>' : ''}</li>`;
+            }
+            if (!protectionRecoveryCombinedSummary && (typeof replicationSelected !== 'undefined' && replicationSelected || (typeof window.selectedAdvancedProducts !== 'undefined' && window.selectedAdvancedProducts && window.selectedAdvancedProducts['replication'] === true) || (localStorage.getItem('replication-selected') === 'true') || !!(localStorage.getItem('replication-version')))) {
                 const _repVer = (typeof replicationVersion !== 'undefined' && replicationVersion) || localStorage.getItem('replication-version') || '';
                 html += `<li><span class="badge included">✓ vSphere Replication</span>${_repVer ? ' <span class="badge version">v' + abbrev(_repVer) + '</span>' : ''}</li>`;
             }
-            if (typeof srmSelected !== 'undefined' && srmSelected || (typeof window.selectedAdvancedProducts !== 'undefined' && window.selectedAdvancedProducts && window.selectedAdvancedProducts['srm'] === true) || (localStorage.getItem('srm-selected') === 'true') || !!(localStorage.getItem('srm-version'))) {
+            if (!protectionRecoveryCombinedSummary && (typeof srmSelected !== 'undefined' && srmSelected || (typeof window.selectedAdvancedProducts !== 'undefined' && window.selectedAdvancedProducts && window.selectedAdvancedProducts['srm'] === true) || (localStorage.getItem('srm-selected') === 'true') || !!(localStorage.getItem('srm-version')))) {
                 const _srmVer = (typeof srmVersion !== 'undefined' && srmVersion) || localStorage.getItem('srm-version') || '';
                 html += `<li><span class="badge included">✓ Site Recovery Manager / VMware Live Recovery</span>${_srmVer ? ' <span class="badge version">v' + abbrev(_srmVer) + '</span>' : ''}</li>`;
             }

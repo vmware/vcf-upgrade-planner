@@ -1401,7 +1401,7 @@
                     statusEl.style.background = 'var(--bg)';
                     statusEl.style.color = 'var(--text-secondary)';
                     statusEl.style.borderColor = 'var(--border-color)';
-                    statusEl.innerHTML = '⏳ Pending verification (' + count + ' of ' + total + ' acknowledged)';
+                    statusEl.innerHTML = '⏳ Pending confirmation (' + count + ' of ' + total + ' confirmed)';
                 }
             }
         }
@@ -1862,11 +1862,17 @@
             if (dsmSelected) {
                 html += `<li><span class="badge included">✓ VMware Data Services Manager</span>${dsmVersion ? ' <span class="badge version">v' + abbrev(dsmVersion) + '</span>' : ''}</li>`;
             }
-            if (replicationSelected) {
-                html += `<li><span class="badge included">✓ vSphere Replication</span>${replicationVersion ? ' <span class="badge version">v' + abbrev(replicationVersion) + '</span>' : ''}</li>`;
-            }
-            if (srmSelected) {
-                html += `<li><span class="badge included">✓ Site Recovery Manager / VMware Live Recovery</span>${srmVersion ? ' <span class="badge version">v' + abbrev(srmVersion) + '</span>' : ''}</li>`;
+            const protectionRecoveryCombined = localStorage.getItem('protection-recovery-mode') === 'combined';
+            if (protectionRecoveryCombined && (replicationSelected || srmSelected)) {
+                const protectionRecoveryVersion = localStorage.getItem('protection-recovery-version') || srmVersion || replicationVersion || '';
+                html += `<li><span class="badge included">✓ Protection and Recovery Appliance</span>${protectionRecoveryVersion ? ' <span class="badge version">v' + abbrev(protectionRecoveryVersion) + '</span>' : ''}</li>`;
+            } else {
+                if (replicationSelected) {
+                    html += `<li><span class="badge included">✓ vSphere Replication</span>${replicationVersion ? ' <span class="badge version">v' + abbrev(replicationVersion) + '</span>' : ''}</li>`;
+                }
+                if (srmSelected) {
+                    html += `<li><span class="badge included">✓ Site Recovery Manager / VMware Live Recovery</span>${srmVersion ? ' <span class="badge version">v' + abbrev(srmVersion) + '</span>' : ''}</li>`;
+                }
             }
             const targetVer = window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '9.1.0.0';
             const _mainRnUrl = (catalogExact(targetVer) || {}).main_release_notes;   // GA / roll-up builds: one link instead of per-component links
@@ -2569,11 +2575,11 @@
                         const curRepVer = (localStorage.getItem('replication-version') || (typeof window.replicationVersion !== 'undefined' ? window.replicationVersion : '') || '').trim();
                         const tgtRepVer = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '9.1.0').trim();
                         const isTarget911 = isVerGte(tgtRepVer, '9.1.1');
-                        const convergenceBuild = isTarget911 ? '9.1.1.0100' : '9.1.0.0';
+                        const convergenceBuild = isVerGte(tgtRepVer, '9.1.2') ? '9.1.2.0' : (isTarget911 ? '9.1.1.0100' : '9.1.0.0');
                         const repCat = getDrCategory(curRepVer);
                         // Interop matrix cross-check (vSphere Replication / Protection and Recovery): a source the rules above call
                         // 'direct' can still need an intermediate hop for some targets (e.g. 9.0.3.0 -> 9.0.5.0 -> 9.1.0.0).
-                        if (repCat === 'direct') pushHopPhase(phases, 'replication', 'vSphere Replication', curRepVer.replace(/^(vlsr|srm|v)\s*/i, ''), isTarget911 ? '9.1.1.0' : '9.1.0.0', 'replication_prereq');
+                        if (repCat === 'direct') pushHopPhase(phases, 'replication', 'vSphere Replication', curRepVer.replace(/^(vlsr|srm|v)\s*/i, ''), convergenceBuild, 'replication_prereq');
 
                         if (repCat === 'pre_8_6') {
                             phases.push({
@@ -2817,7 +2823,7 @@
                         const curSrmVer = (localStorage.getItem('srm-version') || (typeof window.srmVersion !== 'undefined' ? window.srmVersion : '') || '').trim();
                         const tgtSrmVer = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '9.1.0').trim();
                         const isTarget911 = isVerGte(tgtSrmVer, '9.1.1');
-                        const convergenceBuild = isTarget911 ? '9.1.1.0100' : '9.1.0.0';
+                        const convergenceBuild = isVerGte(tgtSrmVer, '9.1.2') ? '9.1.2.0' : (isTarget911 ? '9.1.1.0100' : '9.1.0.0');
                         const srmCat = getSrmDrCategory(curSrmVer);
 
                         if (srmCat === 'pre_8_6') {
@@ -3125,13 +3131,13 @@
                         type: 'warning',
                         title: 'VCF 9.1.2 Patching Dependencies',
                         bullets: [
-                            '<strong>Do not use the Upgrade All button in the VCF Operations UI</strong> before complying with all VCF 9.1.2-specific patching dependencies.',
-                            '<strong>1.</strong> Begin applying the 9.1.2 maintenance release in your 9.1.0.x environment by patching the VCF management services fleet lifecycle component to 9.1.2 before any other VCF component.',
+                            '<strong>Do not use Upgrade All.</strong> Patch each component individually in the order below.',
+                            '<strong>1.</strong> Patch Fleet lifecycle to 9.1.2 before any other VCF component.',
                             {
-                                text: '<strong>2.</strong> After the fleet lifecycle component is at version 9.1.2, comply only with the following dependencies:',
+                                text: '<strong>2.</strong> After Fleet lifecycle is patched, follow these rules:',
                                 sub_bullets: [
-                                    'Do not patch VCF Operations in parallel with other components. Before patching VCF Operations, ensure that no other lifecycle operations are in progress, and do not start other lifecycle operations until the VCF Operations patch process completes.',
-                                    'When patching a software depot instance, patching other components is blocked because patch binaries are unavailable until patching the software depot completes.'
+                                    'Patch VCF Operations by itself. Do not run another lifecycle operation at the same time.',
+                                    'If you patch Software Depot, wait for it to finish before patching any other component.'
                                 ]
                             }
                         ]
@@ -3148,26 +3154,18 @@
                 ] : [
                     {
                         type: 'info',
-                        title: 'Lifecycle Management & Component Dependencies (9.1.0.x → 9.1.1.0)',
+                        title: 'Patch order',
                         bullets: [
-                            '<strong>1. VCF Management Services Fleet Lifecycle:</strong> You begin applying the 9.1.1.0 maintenance release in your 9.1.0.x environment by patching the VCF management services fleet lifecycle component to 9.1.1.0 before any other VCF component.',
+                            '<strong>1. Fleet lifecycle:</strong> Patch to 9.1.1.0 before any other VCF component.',
                             {
-                                text: '<strong>2.</strong> After the fleet lifecycle component is at version 9.1.1.0, you can patch remaining components per organization needs adhering strictly to mandatory dependencies:',
+                                text: '<strong>2.</strong> Then follow these rules:',
                                 sub_bullets: [
-                                    '<strong>a. VCF Operations:</strong> Upgrade VCF Operations through Fleet Management following the lifecycle guide.'
+                                    '<strong>Software Depot:</strong> Patch Software Depot and wait for it to finish before patching any other component.',
+                                    '<strong>a. VCF Operations:</strong> Patch through Fleet Management using the lifecycle guide.'
                                 ]
                             }
                         ]
                     },
-                    {
-                        type: 'warning',
-                        title: '⚠️ Critical Component Warnings & UI Restrictions',
-                        bullets: [
-                            '<strong>VCF Operations:</strong> VCF Operations must not be patched in parallel with other components. Before you patch VCF Operations, ensure that no other lifecycle operations in the environment are in progress. Do not start other lifecycle operations until the VCF Operations patch process completes. The remaining components can be patched in parallel.',
-                            '<strong>Software Depot Block:</strong> When you patch a software depot instance, patching other components is blocked because patch binaries are unavailable until the patch process for software depot completes.',
-                            '<strong>Upgrade length:</strong> Upgrade could take longer than expected due to automatic backup workflow that was introduced in VCF 9.1.1.'
-                        ]
-                    }
                 ];
 
                 phases.unshift({
@@ -3190,6 +3188,18 @@
             phases.push(...filteredCurrentPhases);
 
             // Renumber all phases to ensure sequential numbering
+            const _drTargetVersion = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '').trim().replace(/^v/i, '');
+            const _drReplicationVersion = (localStorage.getItem('replication-version') || '').trim().replace(/^v/i, '');
+            const _drSrmVersion = (localStorage.getItem('srm-version') || '').trim().replace(/^v/i, '');
+            const _drAlreadyAtTarget = Boolean(_drTargetVersion && _drReplicationVersion && _drSrmVersion &&
+                isVerGte(_drReplicationVersion, _drTargetVersion) && isVerGte(_drSrmVersion, _drTargetVersion));
+            if (_drAlreadyAtTarget) {
+                const _drPhaseIds = ['replication', 'srm', 'dr_converge', 'replication_prereq', 'srm_prereq'];
+                for (let _i = phases.length - 1; _i >= 0; _i--) {
+                    if (_drPhaseIds.includes(phases[_i].componentId)) phases.splice(_i, 1);
+                }
+                console.log('Skipping Protection and Recovery phases: selected appliances already meet target', _drTargetVersion);
+            }
             phases.forEach((phase, index) => {
                 phase.number = index + 1;
             });
@@ -3881,31 +3891,31 @@
                         html += `
                         <div class="fleet-read-verification" style="margin-top: 20px; padding: 16px 20px; background: rgba(0, 115, 230, 0.05); border: 2px solid var(--vmw-blue, #0073e6); border-radius: 10px;">
                             <h4 style="margin: 0 0 12px 0; color: var(--vmw-blue, #0073e6); font-size: 1.05rem; display: flex; align-items: center; gap: 8px;">
-                                📋 Phase 1 Interactive Checklist & Read Confirmation
+                                ✅ Confirm before continuing
                             </h4>
                             <p style="margin: 0 0 14px 0; font-size: 0.9rem; color: var(--text-primary);">
-                                Please review the official <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/lifecycle-management/using-the-depot-configuration-tab/upgrade-a-vcf-management-component.html" target="_blank" style="color: var(--vmw-blue, #0073e6); font-weight: 600; text-decoration: underline;">VCF Management Component Upgrade Process Documentation</a> and read/verify each critical service requirement below. <strong>All checkboxes must be verified to proceed past Phase 1:</strong>
+                                Review the official <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/lifecycle-management/using-the-depot-configuration-tab/upgrade-a-vcf-management-component.html" target="_blank" style="color: var(--vmw-blue, #0073e6); font-weight: 600; text-decoration: underline;">VCF Management Component Upgrade Process Documentation</a>, then confirm each rule that applies to your environment. <strong>You must confirm every item before continuing.</strong>
                             </p>
                             <div style="display: flex; flex-direction: column; gap: 10px; font-size: 0.9rem;">
                                 <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
                                     <input type="checkbox" id="chk_fleet_ms" onchange="toggleFleetCheck('chk_fleet_ms')" style="margin-top: 3px; transform: scale(1.15);">
-                                    <span><strong>VCF Fleet VCF Management Services:</strong> Verified that VCF Management Services Fleet Lifecycle Component is patched to ${_displayTargetCheck} first, before any other VCF component.</span>
+                                    <span><strong>Fleet lifecycle:</strong> Patch Fleet lifecycle to ${_displayTargetCheck} before any other VCF component.</span>
                                 </label>
                                 <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
                                     <input type="checkbox" id="chk_ops" onchange="toggleFleetCheck('chk_ops')" style="margin-top: 3px; transform: scale(1.15);">
-                                    <span><strong>VCF Operations:</strong> Verified VCF Operations fleet upgrade guidance and prerequisites.</span>
+                                    <span><strong>VCF Operations:</strong> Patch VCF Operations by itself. Do not run another lifecycle operation at the same time.</span>
                                 </label>
                                 <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; background: rgba(255, 193, 7, 0.1); padding: 8px 12px; border-radius: 6px; border-left: 4px solid #ffc107;">
                                     <input type="checkbox" id="chk_depot_warn" onchange="toggleFleetCheck('chk_depot_warn')" style="margin-top: 3px; transform: scale(1.15);">
-                                    <span><strong style="color: #b78103;">⚠️ Software Depot Restriction Warning:</strong> Understood that while patching Software Depot, all other component patching is blocked as patch binaries remain unavailable until completion.</span>
+                                    <span><strong style="color: #b78103;">Software Depot:</strong> If you patch Software Depot, wait for it to finish before patching any other component.</span>
                                 </label>
                                 <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; background: rgba(217, 83, 79, 0.1); padding: 8px 12px; border-radius: 6px; border-left: 4px solid #d9534f;">
                                     <input type="checkbox" id="chk_no_upgrade_all" onchange="toggleFleetCheck('chk_no_upgrade_all')" style="margin-top: 3px; transform: scale(1.15);">
-                                    <span><strong style="color: #d9534f;">🚫 Critical UI Warning - DO NOT USE "UPGRADE ALL" BUTTON:</strong> Confirmed that the "Upgrade All" button will NOT be used in the management UI; components must be patched individually according to mandatory dependency order.</span>
+                                    <span><strong style="color: #d9534f;">Upgrade All:</strong> Do not use this button. Patch components individually in the required order.</span>
                                 </label>
                             </div>
                             <div id="fleet_ack_status" style="margin-top: 14px; padding: 10px 14px; border-radius: 6px; font-weight: 600; font-size: 0.9rem; text-align: center; background: var(--bg); border: 1px dashed var(--border-color); color: var(--text-secondary);">
-                                ⏳ Pending verification (0 of 6 acknowledged)
+                                ⏳ Pending confirmation
                             </div>
                         </div>`;
                         setTimeout(initFleetChecks, 50);
@@ -4291,11 +4301,16 @@
                 const _dsmVer = (typeof dsmVersion !== 'undefined' && dsmVersion) || localStorage.getItem('dsm-version') || '';
                 html += `<li><span class="badge included">✓ VMware Data Services Manager</span>${_dsmVer ? ' <span class="badge version">v' + abbrev(_dsmVer) + '</span>' : ''}</li>`;
             }
-            if (typeof replicationSelected !== 'undefined' && replicationSelected || (typeof window.selectedAdvancedProducts !== 'undefined' && window.selectedAdvancedProducts && window.selectedAdvancedProducts['replication'] === true) || (localStorage.getItem('replication-selected') === 'true') || !!(localStorage.getItem('replication-version'))) {
+            const protectionRecoveryCombinedSummary = localStorage.getItem('protection-recovery-mode') === 'combined';
+            if (protectionRecoveryCombinedSummary && ((typeof replicationSelected !== 'undefined' && replicationSelected) || (typeof srmSelected !== 'undefined' && srmSelected))) {
+                const protectionRecoverySummaryVersion = localStorage.getItem('protection-recovery-version') || localStorage.getItem('srm-version') || localStorage.getItem('replication-version') || '';
+                html += `<li><span class="badge included">✓ Protection and Recovery Appliance</span>${protectionRecoverySummaryVersion ? ' <span class="badge version">v' + abbrev(protectionRecoverySummaryVersion) + '</span>' : ''}</li>`;
+            }
+            if (!protectionRecoveryCombinedSummary && (typeof replicationSelected !== 'undefined' && replicationSelected || (typeof window.selectedAdvancedProducts !== 'undefined' && window.selectedAdvancedProducts && window.selectedAdvancedProducts['replication'] === true) || (localStorage.getItem('replication-selected') === 'true') || !!(localStorage.getItem('replication-version')))) {
                 const _repVer = (typeof replicationVersion !== 'undefined' && replicationVersion) || localStorage.getItem('replication-version') || '';
                 html += `<li><span class="badge included">✓ vSphere Replication</span>${_repVer ? ' <span class="badge version">v' + abbrev(_repVer) + '</span>' : ''}</li>`;
             }
-            if (typeof srmSelected !== 'undefined' && srmSelected || (typeof window.selectedAdvancedProducts !== 'undefined' && window.selectedAdvancedProducts && window.selectedAdvancedProducts['srm'] === true) || (localStorage.getItem('srm-selected') === 'true') || !!(localStorage.getItem('srm-version'))) {
+            if (!protectionRecoveryCombinedSummary && (typeof srmSelected !== 'undefined' && srmSelected || (typeof window.selectedAdvancedProducts !== 'undefined' && window.selectedAdvancedProducts && window.selectedAdvancedProducts['srm'] === true) || (localStorage.getItem('srm-selected') === 'true') || !!(localStorage.getItem('srm-version')))) {
                 const _srmVer = (typeof srmVersion !== 'undefined' && srmVersion) || localStorage.getItem('srm-version') || '';
                 html += `<li><span class="badge included">✓ Site Recovery Manager / VMware Live Recovery</span>${_srmVer ? ' <span class="badge version">v' + abbrev(_srmVer) + '</span>' : ''}</li>`;
             }
