@@ -1368,7 +1368,7 @@
         // Initialize page
 
         function isFleetPhaseVerified() {
-            const keys = ['chk_fleet_ms', 'chk_vcfms_runtime', 'chk_ops', 'chk_auto_mig', 'chk_depot_warn', 'chk_no_upgrade_all'];
+            const keys = ['chk_fleet_ms', 'chk_vcfms_runtime', 'chk_ops', 'chk_depot_warn', 'chk_no_upgrade_all'];
             return keys.every(function(k) {
                 const el = document.getElementById(k);
                 return !el || el.checked;
@@ -1376,7 +1376,7 @@
         }
 
         function toggleFleetCheck(id) {
-            const keys = ['chk_fleet_ms', 'chk_vcfms_runtime', 'chk_ops', 'chk_auto_mig', 'chk_depot_warn', 'chk_no_upgrade_all'];
+            const keys = ['chk_fleet_ms', 'chk_vcfms_runtime', 'chk_ops', 'chk_depot_warn', 'chk_no_upgrade_all'];
             let count = 0;
             keys.forEach(function(k) {
                 const el = document.getElementById(k);
@@ -1389,7 +1389,7 @@
         }
 
         function initFleetChecks() {
-            const keys = ['chk_fleet_ms', 'chk_vcfms_runtime', 'chk_ops', 'chk_auto_mig', 'chk_depot_warn', 'chk_no_upgrade_all'];
+            const keys = ['chk_fleet_ms', 'chk_vcfms_runtime', 'chk_ops', 'chk_depot_warn', 'chk_no_upgrade_all'];
             let count = 0;
             keys.forEach(function(k) {
                 const el = document.getElementById(k);
@@ -2628,27 +2628,25 @@
                 } else if (componentId === 'automation') {
                     const _targetVerAuto = window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '';
                     const _isSource910Auto = (vcfVersion === '9.1.0' || isVerGte((vcfVersion || ''), '9.1') || isVerGte((localStorage.getItem('vcf-version') || ''), '9.1') || isVerGte((vcfdetailVersion || ''), '9.1'));
-                    const _sourceVcfBuild = String(vcfVersion || localStorage.getItem('vcf-version') || vcfdetailVersion || '').trim();
-                    const _isVcf91ToVcf91Patch = /^9\.1(?:\.|$)/.test(_sourceVcfBuild) && /^9\.1(?:\.|$)/.test(String(_targetVerAuto).trim());
-                    // With DSM selected, keep the standalone Automation phase on 9.1.x -> 9.1.1 so DSM can be disconnected before and reconnected after it
-                    const _dsmOnAuto = selectedProducts['dsm'] === true || localStorage.getItem('dsm-selected') === 'true' || !!(localStorage.getItem('dsm-version'));
-                    // VCF Automation is patched by the VCF Management Services / Fleet Lifecycle phase
-                    // for every 9.1.x -> 9.1.x patch. Keep this limited to the same 9.1 release line;
-                    // 9.0.x -> 9.1.x and older upgrade/install paths still use their existing phases.
-                    if (_isVcf91ToVcf91Patch || (_isSource910Auto && _targetVerAuto.startsWith('9.1.1') && !_dsmOnAuto)) {
-                        shouldInclude = false;
-                    } else {
-                        // Automation always included; checkbox selects upgrade vs install
-                        shouldInclude = true;
-                        const automationComponentId = window.automationIsUpgrade ? 'automation' : 'automation_install';
-                        componentData = upgradeData.components[automationComponentId] || upgradeData.components['automation'];
-                        const srcAuto = abbrev(automationVersion || vcfdetailVersion || '9.0.x');
-                        const _autoTgtMap = releaseTargetMap('automation');
-                        const tgtAuto = (_autoTgtMap[_targetVerAuto] || _targetVerAuto || '9.1.0').trim();
-                        phaseTitle = isVerGte(_targetVerAuto, '9.1.1')
-                            ? (window.automationIsUpgrade ? 'VCF Automation Patch (' + srcAuto + ' → ' + tgtAuto + ')' : 'VCF Automation Install (' + srcAuto + ' → ' + tgtAuto + ')')
-                            : (componentData ? componentData.name : 'VCF Automation');
-                        phaseDescription = window.automationIsUpgrade ? (_is910To911Plan ? 'Patch VCF Automation' : 'Upgrade VCF Automation') : 'Install VCF Automation';
+                    const _isVcf91ToVcf91Patch = _isSource910Auto && /^9\.1(?:\.|$)/.test(String(_targetVerAuto).trim());
+                    // Automation remains a standalone phase so DSM can be disconnected before it
+                    // and upgraded/reconnected immediately afterward. For 9.1.x maintenance,
+                    // the Migration Service Engine is patched in the same management-services operation.
+                    shouldInclude = true;
+                    const automationComponentId = window.automationIsUpgrade ? 'automation' : 'automation_install';
+                    componentData = upgradeData.components[automationComponentId] || upgradeData.components['automation'];
+                    const srcAuto = abbrev(automationVersion || vcfdetailVersion || '9.0.x');
+                    const _autoTgtMap = releaseTargetMap('automation');
+                    const tgtAuto = (_autoTgtMap[_targetVerAuto] || _targetVerAuto || '9.1.0').trim();
+                    const _automationPhaseLabel = isVerGte(_targetVerAuto, '9.1.1')
+                        ? (window.automationIsUpgrade
+                            ? (_isVcf91ToVcf91Patch ? 'VCF Automation & Migration Service Engine Patch (' + srcAuto + ' → ' + tgtAuto + ')' : 'VCF Automation Patch (' + srcAuto + ' → ' + tgtAuto + ')')
+                            : (_isVcf91ToVcf91Patch ? 'VCF Automation & Migration Service Engine Install (' + srcAuto + ' → ' + tgtAuto + ')' : 'VCF Automation Install (' + srcAuto + ' → ' + tgtAuto + ')'))
+                        : (componentData ? componentData.name : 'VCF Automation');
+                    phaseTitle = _automationPhaseLabel;
+                    phaseDescription = window.automationIsUpgrade
+                        ? (_isVcf91ToVcf91Patch ? 'Patch VCF Automation and Migration Service Engine' : (_is910To911Plan ? 'Patch VCF Automation' : 'Upgrade VCF Automation'))
+                        : 'Install VCF Automation';
 
                         // Select size-variant tables based on upgrade vs install path
                         if (componentData) {
@@ -2678,7 +2676,6 @@
                             console.error('Error selecting automation tables:', e);
                         }
                         }
-                    }
                 } else if (componentId === 'vcenter') {
                     if (k8sPhasesObj && k8sPhasesObj.preVcPhases && k8sPhasesObj.preVcPhases.length > 0) {
                         k8sPhasesObj.preVcPhases.forEach(function(kp) {
@@ -3402,7 +3399,6 @@
                                 sub_bullets: [
                                     'Patch VCF Operations by itself. Do not run another lifecycle operation at the same time.',
                                     'Patch VCF Management Services Runtime before patching Identity Broker or Salt RaaS.',
-                                    'Patch VCF Automation before patching the Migration Service Engine.',
                                     'Patch Software Depot, wait for it to finish before patching any other component.'
                                 ]
                             }
@@ -3450,7 +3446,6 @@
                                     '<strong>Software Depot:</strong> Patch Software Depot and wait for it to finish before patching any other component.',
                                     '<strong>a. Runtime:</strong> Patch the hosting runtime before Identity Broker or Salt RaaS.',
                                     '<strong>b. VCF Operations:</strong> Patch through Fleet Management using the lifecycle guide.',
-                                    '<strong>c. VCF Automation:</strong> Patch before the Migration Service Engine.'
                                 ]
                             }
                         ]
@@ -3472,7 +3467,6 @@
                     type: 'info',
                     title: 'VCF Automation troubleshooting (only if needed)',
                     bullets: [
-                        'Patch VCF Automation before the Migration Service Engine — <a href="https://knowledge.broadcom.com/external/article/455559" target="_blank" rel="noopener">KB 455559</a>.',
                         'Inventory synchronization failure — <a href="https://knowledge.broadcom.com/external/article/459152" target="_blank" rel="noopener">KB 459152</a>.',
                         'Unsupported custom profile — <a href="https://knowledge.broadcom.com/external/article/451147" target="_blank" rel="noopener">KB 451147</a>.'
                     ]
@@ -4397,10 +4391,6 @@
                                 <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
                                     <input type="checkbox" id="chk_ops" onchange="toggleFleetCheck('chk_ops')" style="margin-top: 3px; transform: scale(1.15);">
                                     <span><strong>VCF Operations:</strong> Patch VCF Operations by itself. Do not run another lifecycle operation at the same time.</span>
-                                </label>
-                                <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
-                                    <input type="checkbox" id="chk_auto_mig" onchange="toggleFleetCheck('chk_auto_mig')" style="margin-top: 3px; transform: scale(1.15);">
-                                    <span><strong>VCF Automation:</strong> Patch VCF Automation before patching the Migration Service Engine.</span>
                                 </label>
                                 <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; background: rgba(255, 193, 7, 0.1); padding: 8px 12px; border-radius: 6px; border-left: 4px solid #ffc107;">
                                     <input type="checkbox" id="chk_depot_warn" onchange="toggleFleetCheck('chk_depot_warn')" style="margin-top: 3px; transform: scale(1.15);">
