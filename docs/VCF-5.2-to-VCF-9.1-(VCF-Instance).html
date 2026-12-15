@@ -1957,9 +1957,15 @@
 
             // Use install_order when Automation is a fresh install (unchecked),
             // so automation is placed after ESX instead of immediately after vcfms.
-            const orderArray = (!window.automationIsUpgrade && upgradeData.install_order)
+            const baseOrderArray = (!window.automationIsUpgrade && upgradeData.install_order)
                 ? upgradeData.install_order
                 : upgradeData.upgrade_order;
+            const orderArray = moveVidmAfterElmForVcf5To9(
+                baseOrderArray,
+                vcfdetailVersion || vcfVersion,
+                window.targetVcf91Version || localStorage.getItem('target-vcf91-version'),
+                elmSelected
+            );
 
             // Inject pre-req step for VCF 5.2.0 / 5.2.1 upgrading to 9.1.0100
             const needsPrereq =
@@ -2732,6 +2738,23 @@
             if (typeof autoGenerateUpgradePlan === 'function') {
                 autoGenerateUpgradePlan(true);
             }
+        }
+
+        function moveVidmAfterElmForVcf5To9(orderArray, sourceVersion, targetVersion, elmConfigured) {
+            const source = String(sourceVersion || '').trim().replace(/^v/i, '');
+            const target = String(targetVersion || '').trim().replace(/^v/i, '');
+            if (!elmConfigured || !(source === '5' || source.startsWith('5.')) || !target.startsWith('9.')) {
+                return orderArray;
+            }
+
+            const reordered = orderArray.slice();
+            const vidmIndex = reordered.indexOf('vidm');
+            const elmIndex = reordered.indexOf('elm');
+            if (vidmIndex === -1 || elmIndex === -1 || vidmIndex > elmIndex) return reordered;
+
+            reordered.splice(vidmIndex, 1);
+            reordered.splice(reordered.indexOf('elm') + 1, 0, 'vidm');
+            return reordered;
         }
 
         function groupPhasesIntoSteps(phases, orderArray) {
