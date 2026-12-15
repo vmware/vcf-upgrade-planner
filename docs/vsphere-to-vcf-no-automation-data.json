@@ -1326,7 +1326,7 @@
                     "type": "info",
                     "title": "Shared NSX Managers",
                     "bullets": [
-                        "When converging a standalone vCenter Server into a VCF Management Domain that uses a shared NSX Manager, ensure you import all other vCenters attached to that NSX Manager before performing any NSX upgrades."
+                        "When converging a standalone vCenter Server into a VCF Management Domain that uses a shared NSX Manager, import all other vCenters attached to that NSX Manager before starting any NSX upgrades. Once you upgrade NSX to 9.1.x, it enters pinned mode until finalization. In this state, existing vCenter connections remain active, allowing you to upgrade NSX and VC1 to 9.1.x first while VC2 stays on 8.0 Update 3. You can finalize the NSX upgrade only after VC2 is also upgraded to 9.1.x. Once finalized, registering vCenter 8.0.3 instances is no longer supported."
                     ]
                 }
             ]
