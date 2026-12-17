@@ -1606,7 +1606,10 @@
 
         // Drop-in replacement for the old hardcoded { vcfBuild: componentBuild } tables: map[vcfBuild] -> componentBuild
         function releaseTargetMap(product, acrossLines) {
-            return new Proxy({}, { get: function (_, key) { return typeof key === 'string' ? resolveComponentBuild(product, key, acrossLines) : undefined; } });
+            return new Proxy({}, { get: function (_, key) {
+                if (typeof key !== 'string') return undefined;
+                return resolveComponentBuild(product, key, acrossLines);
+            } });
         }
 
         // A patch build is a build with a non-zero patch counter (9.1.0.0100, 9.1.1.0300) - not a GA build (9.1.0.0, 9.1.1.0)
@@ -2002,7 +2005,8 @@
         }
 
 
-        function generateUpgradePlan(keepStepIndex) {
+        async function generateUpgradePlan(keepStepIndex) {
+            await _ensureReleaseCatalog();
             const phases = [];
             const selectedProducts = window.selectedAdvancedProducts || {};
             // Clear previously injected combination warnings

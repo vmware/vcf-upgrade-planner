@@ -3459,6 +3459,23 @@
                 return;
             }
 
+            // A source vCenter released after the selected target cannot produce a
+            // valid upgrade plan. Show the reason, but do not render misleading path cards.
+            const sourceVcenterVersion = document.getElementById('vcenter') ? document.getElementById('vcenter').value : '';
+            const vcenterCatalog = window._compatData && window._compatData.versions && window._compatData.versions.vcenter;
+            const sourceVcenterRelease = vcenterCatalog && vcenterCatalog.find(function (entry) { return entry.value === sourceVcenterVersion; });
+            const targetVcenterRelease = vcenterCatalog && vcenterCatalog.find(function (entry) { return entry.value === savedTargetVer; });
+            if (vcenter && sourceVcenterRelease && targetVcenterRelease && sourceVcenterRelease.ga_date > targetVcenterRelease.ga_date) {
+                const newerSourceBlock = document.createElement('div');
+                newerSourceBlock.style.cssText = 'background: var(--warning-bg); border: 1px solid var(--warning-border); border-left: 4px solid var(--warning-border); padding: 20px 24px; margin-bottom: 20px; border-radius: 8px; text-align: left;';
+                newerSourceBlock.innerHTML = '<h3 style="color: var(--warning-text); margin: 0 0 10px; font-size: 1.1rem; font-weight: 600;">' + WARN_ICON + 'No Upgrade Plan Available</h3>' +
+                    '<p style="color: var(--warning-text); line-height: 1.6; margin: 0;">vCenter <strong>' + escapeHtml(sourceVcenterVersion) + '</strong> was released after target VCF <strong>' + escapeHtml(savedTargetVer) + '</strong>. No supported vCenter upgrade path exists for this selection, so upgrade-plan cards are not shown. Select a newer target version or an earlier supported source version.</p>';
+                if (pathOptions) pathOptions.appendChild(newerSourceBlock);
+                if (pathSelection) pathSelection.classList.remove('hidden');
+                if (targetVersionGroup) targetVersionGroup.classList.remove('hidden');
+                return;
+            }
+
             // NSX at the VVF 9.1.2 destination has two different outcomes:
             // - If vCenter and ESX are already at 9.1.2, there is no remaining
             //   action for VVF, Converge, or Import.
@@ -6828,6 +6845,13 @@
                         var compat = data && data.compatibility && data.compatibility['vcenter_upgrade'];
                         var tvl = abbrev(toVer);
                         var cvl = abbrev(curVer);
+                        var vcenterVersions = data && data.versions && data.versions.vcenter;
+                        var sourceRelease = vcenterVersions && vcenterVersions.find(function (entry) { return entry.value === curVer; });
+                        var targetRelease = vcenterVersions && vcenterVersions.find(function (entry) { return entry.value === toVer; });
+                        var sourceNewerThanTarget = !!(sourceRelease && targetRelease && sourceRelease.ga_date > targetRelease.ga_date);
+                        var sourceNewerNote = sourceNewerThanTarget
+                            ? '<div style="margin-top:8px;padding:10px 12px;border-left:4px solid #dc2626;background:#fef2f2;color:#991b1b;line-height:1.5;"><strong>No supported vCenter upgrade path:</strong> source vCenter <code>' + escapeHtml(cvl) + '</code> was released after target VCF <code>' + escapeHtml(tvl) + '</code>. This is not a missing patch; select a newer supported target or use an earlier supported source version.</div>'
+                            : '';
                         if (cmpVer(curVer, toVer) === 0) {
                             box.className = 'upgrade-verdict show safe';
                             if (tEl) tEl.innerHTML = '\u2705 vCenter — Already at Target';
@@ -6877,8 +6901,8 @@
                             if (dEl) dEl.innerHTML = DOMPurify.sanitize('<div><strong>vCenter Upgrade:</strong> <code>' + cvl + '</code> \u2192 <code>' + tvl + '</code> <span style="color:#16a34a;font-weight:600;">(Supported ✅)</span></div>' + noteHtml2);
                         } else if (cv2.status === 'no') {
                             box.className = 'upgrade-verdict show blocked';
-                            if (tEl) tEl.innerHTML = '\ud83d\udeab vCenter Upgrade Compatibility';
-                            if (dEl) dEl.innerHTML = DOMPurify.sanitize('<div><strong>vCenter Upgrade:</strong> <code>' + cvl + '</code> \u2192 <code>' + tvl + '</code> <span style="color:#dc2626;font-weight:600;">(Not supported directly 🚫)</span></div>' + noteHtml2 + (noteHtml2 ? '' : '<div style="margin-top:4px;font-size:0.83em;color:var(--text-secondary);">Upgrading VMware vCenter from source version ' + cvl + ' to target version ' + tvl + ' is not supported directly. <a href="https://interopmatrix.broadcom.com/Interoperability" target="_blank" rel="noopener">Broadcom Interoperability Matrix</a></div>'));
+                            if (tEl) tEl.innerHTML = sourceNewerThanTarget ? '\ud83d\udeab vCenter Upgrade — Source Newer Than Target' : '\ud83d\udeab vCenter Upgrade Compatibility';
+                            if (dEl) dEl.innerHTML = DOMPurify.sanitize('<div><strong>vCenter Upgrade:</strong> <code>' + escapeHtml(cvl) + '</code> \u2192 <code>' + escapeHtml(tvl) + '</code> <span style="color:#dc2626;font-weight:600;">(Not supported directly 🚫)</span></div>' + sourceNewerNote + noteHtml2 + (sourceNewerNote || noteHtml2 ? '' : '<div style="margin-top:4px;font-size:0.83em;color:var(--text-secondary);">Upgrading VMware vCenter from source version ' + escapeHtml(cvl) + ' to target version ' + escapeHtml(tvl) + ' is not supported directly. <a href="https://interopmatrix.broadcom.com/Interoperability" target="_blank" rel="noopener">Broadcom Interoperability Matrix</a></div>'));
                         } else {
                             box.className = 'upgrade-verdict show unknown';
                             if (tEl) tEl.innerHTML = '\u2753 vCenter \u2014 No Data for this Upgrade Path';

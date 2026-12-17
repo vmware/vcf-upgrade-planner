@@ -1628,7 +1628,10 @@
 
         // Drop-in replacement for the old hardcoded { vcfBuild: componentBuild } tables: map[vcfBuild] -> componentBuild
         function releaseTargetMap(product, acrossLines) {
-            return new Proxy({}, { get: function (_, key) { return typeof key === 'string' ? resolveComponentBuild(product, key, acrossLines) : undefined; } });
+            return new Proxy({}, { get: function (_, key) {
+                if (typeof key !== 'string') return undefined;
+                return resolveComponentBuild(product, key, acrossLines);
+            } });
         }
 
         // A patch build is a build with a non-zero patch counter (9.1.0.0100, 9.1.1.0300) - not a GA build (9.1.0.0, 9.1.1.0)
@@ -2361,7 +2364,8 @@
             return isVersion80U3eOrAbove(s);
         }
 
-        function generateUpgradePlan(keepStepIndex) {
+        async function generateUpgradePlan(keepStepIndex) {
+            await _ensureReleaseCatalog();
             displaySelectedSummary();
             const phases = [];
             const isConvergeOnly = false;
@@ -2563,7 +2567,9 @@
                     // NSX only if checkbox selected
                     shouldInclude = false;
                     if (nsxSelected && !isConvergeOnly) {
-                        const tgtNsx = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '9.1.0').trim();
+                        const rawTgtNsx = (window.targetVcf91Version || localStorage.getItem('target-vcf91-version') || '9.1.0').trim();
+                        const _nsxTgtMap = releaseTargetMap('nsx');
+                        const tgtNsx = _nsxTgtMap[rawTgtNsx] || rawTgtNsx;
                         const nsxNeedsPreUpgrade = !(nsxVersion || '').startsWith('4.2') && !(nsxVersion || '').startsWith('9.');
                         if (nsxNeedsPreUpgrade) {
                             const nsxPrereqData = upgradeData.components['nsx_prereq'] || null;
