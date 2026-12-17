@@ -3921,7 +3921,28 @@ function abbrev(v) {
                 var _aviVersionMap = releaseTargetMap('avi', true);
 
                 // Compute effective version for a component using VCF patch build coverage list
-                function _effectiveVer(builds) {
+                // Catalog component builds are authoritative for the selected VCF build.
+                // Historical patch coverage remains the fallback for components without a catalog mapping.
+                function _catalogTargetForComponent(name) {
+                    var productByName = {
+                        'vcenter': 'vcenter',
+                        'vcenter server': 'vcenter',
+                        'esx': 'esx',
+                        'nsx': 'nsx',
+                        'nsx local manager': 'nsx',
+                        'nsx global manager': 'nsx',
+                        'sddc manager': 'sddc_manager',
+                        'vcf operations': 'operations',
+                        'vcf management services': 'operations',
+                        'vcf automation': 'automation'
+                    };
+                    var product = productByName[String(name || '').trim().toLowerCase()];
+                    return product ? resolveComponentBuild(product, _selTgtBuild, false) : undefined;
+                }
+
+                function _effectiveVer(builds, componentName) {
+                    var catalogTarget = _catalogTargetForComponent(componentName);
+                    if (catalogTarget) return catalogTarget;
                     if (!builds || builds.length === 0) return null;
                     var best = null;
                     builds.forEach(function(b) {
@@ -4032,8 +4053,8 @@ function abbrev(v) {
         
                         }  else {
                             var builds = _coverage[name];
-                            var eff = _effectiveVer(builds);
-                            if (!builds || builds.length === 0) {
+                            var eff = _effectiveVer(builds, name);
+                            if (!eff && (!builds || builds.length === 0)) {
                                 verCell = '<em style="color:var(--text-secondary)">No patch available</em>';
                             } else if (!eff) {
                                 verCell = '<strong>' + escapeHtml(selTgt) + '</strong>';

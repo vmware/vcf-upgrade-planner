@@ -475,6 +475,30 @@
         "vSAN Witness",
         "vSphere Replication"
       ]
+    },
+    "9.1.2.0100": {
+      "components": {
+        "vcenter": "9.1.2.0100",
+        "esx": "9.1.2.0100",
+        "nsx": "9.1.2.0",
+        "operations": "9.1.2.0",
+        "automation": "9.1.2.0",
+        "sddc_manager": "9.1.2.0",
+        "avi": "32.1.5"
+      },
+      "release_notes": {
+        "ESX": "https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/patch-releases-9-1-2-x/esx-9-1-2-x-release-notes.html",
+        "ESX / vSphere": "https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/patch-releases-9-1-2-x/esx-9-1-2-x-release-notes.html",
+        "vCenter": "https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/patch-releases-9-1-2-x/vcenter-9-1-2-x-release-notes.html",
+        "vCenter Server": "https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/patch-releases-9-1-2-x/vcenter-9-1-2-x-release-notes.html"
+      },
+      "main_release_notes": "https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/patch-releases-9-1-2-x.html",
+      "patched_components": [
+        "ESX",
+        "ESX / vSphere",
+        "vCenter",
+        "vCenter Server"
+      ]
     }
   }
 }

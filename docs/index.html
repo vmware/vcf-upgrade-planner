@@ -1784,7 +1784,7 @@
                         </select>
                         <span class="vcf-tooltip-container" id="destinationVersionTooltip" tabindex="0">
                             <span class="vcf-tooltip-icon">ⓘ</span>
-                            <span class="vcf-tooltip-box"><strong id="destinationVersionTooltipTitle">SDDC Manager Version</strong> <span id="destinationVersionTooltipText">This box shows the destination version for SDDC Manager.</span></span>
+                            <span class="vcf-tooltip-box"><strong id="destinationVersionTooltipTitle">Software Version</strong> <span id="destinationVersionTooltipText">This box shows the destination version for the lastest full release or patch release.</span></span>
                         </span>
                         </div>
                         <div id="targetVcf91ReleaseNotes" style="margin-top:10px;display:none;"></div>
@@ -2239,7 +2239,7 @@
                         <div id="vcfTargetVcf91ReleaseNotes" style="margin-top:10px;display:none;"></div>
                         <span class="vcf-tooltip-container" tabindex="0">
                             <span class="vcf-tooltip-icon">ⓘ</span>
-                            <span class="vcf-tooltip-box"><strong>SDDC Manager Version</strong> This box shows the destination version for SDDC Manager.</span>
+                            <span class="vcf-tooltip-box"><strong id="destinationVersionTooltipTitle">Software Version</strong> <span id="destinationVersionTooltipText">This box shows the destination version for the lastest full release or patch release.</span></span>
                         </span>
                     </div>
                     <div id="vcfAddonPrecheckBanners" style="display:none;margin-bottom:16px;text-align:center;">
@@ -3407,7 +3407,6 @@
             }
 
             const intent = localStorage.getItem('vsphere-intent') || '';
-            updateDestinationVersionTooltip();
 
             // Don't show destination until intent selected
             if (!intent) {
@@ -4884,28 +4883,12 @@
             updateStepper();
         }
 
-        function updateDestinationVersionTooltip() {
-            const tooltipTitle = document.getElementById('destinationVersionTooltipTitle');
-            const tooltipText = document.getElementById('destinationVersionTooltipText');
-            const isVvfDestination = localStorage.getItem('vsphere-intent') === 'vvf';
-
-            if (tooltipTitle) {
-                tooltipTitle.textContent = isVvfDestination ? 'VVF Destination Versions' : 'SDDC Manager Version';
-            }
-            if (tooltipText) {
-                tooltipText.textContent = isVvfDestination
-                    ? 'This box shows the destination versions for VCF Operations and vCenter.'
-                    : 'This box shows the destination version for SDDC Manager.';
-            }
-        }
-
         function selectVsphereIntent(intent, skipScroll) {
             document.querySelectorAll('.intent-card').forEach(c => c.classList.remove('selected'));
             const cardMap = { fleet: 'intentCardFleet', instance: 'intentCardInstance', import: 'intentCardImport', vvf: 'intentCardVVF' };
             const selectedCard = document.getElementById(cardMap[intent]);
             if (selectedCard) selectedCard.classList.add('selected');
             localStorage.setItem('vsphere-intent', intent);
-            updateDestinationVersionTooltip();
             applyIntentVisibility();
             const pathOptions = document.getElementById('pathOptions');
             if (pathOptions) pathOptions.innerHTML = '';
