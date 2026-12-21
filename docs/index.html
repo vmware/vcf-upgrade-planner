@@ -1845,7 +1845,7 @@
                         <input id="vcf90Check" onchange="toggleVCFDropdown('vcf90Check', 'vcf90Dropdown')" type="checkbox"/>
                         <span>VCF 9.0</span>
                         <div class="version-dropdown hidden" id="vcf90Dropdown">
-                            <select id="vcf90" onchange="if(typeof filterVcfNsxOptions==='function') filterVcfNsxOptions(); if(typeof filterVcfVcenterOptions==='function') filterVcfVcenterOptions(); if(typeof filterVcfDsmOptions==='function') filterVcfDsmOptions(); updateVCFPath();">
+                                    <select id="vcf90" onchange="if(typeof filterVcfNsxOptions==='function') filterVcfNsxOptions(); if(typeof filterVcfVcenterOptions==='function') filterVcfVcenterOptions(); if(typeof window.filterVsphereDropdownsBasedOnVc==='function') window.filterVsphereDropdownsBasedOnVc(); if(typeof filterVcfDsmOptions==='function') filterVcfDsmOptions(); updateVCFPath();">
                                 <option value="">-- Select Version --</option>
                             </select>
                         </div>
@@ -1858,7 +1858,7 @@
                         <input id="vcf91Check" onchange="toggleVCFDropdown('vcf91Check', 'vcf91Dropdown')" type="checkbox"/>
                         <span>VCF 9.1</span>
                         <div class="version-dropdown hidden" id="vcf91Dropdown">
-                            <select id="vcf91" onchange="if(typeof filterVcfNsxOptions==='function') filterVcfNsxOptions(); if(typeof filterVcfVcenterOptions==='function') filterVcfVcenterOptions(); if(typeof filterVcfDsmOptions==='function') filterVcfDsmOptions(); updateVCFPath();">
+                                    <select id="vcf91" onchange="if(typeof filterVcfNsxOptions==='function') filterVcfNsxOptions(); if(typeof filterVcfVcenterOptions==='function') filterVcfVcenterOptions(); if(typeof window.filterVsphereDropdownsBasedOnVc==='function') window.filterVsphereDropdownsBasedOnVc(); if(typeof filterVcfDsmOptions==='function') filterVcfDsmOptions(); updateVCFPath();">
                                 <option value="">-- Select Version --</option>
                                 <optgroup label="9.1.0.x">
                                     <option value="9.1.0.0">9.1.0.0</option>
@@ -1938,7 +1938,7 @@
                             <input id="vcfNsxCheck" onchange="toggleDropdown('vcfNsxCheck', 'vcfNsxDropdown'); updateVCFPath();" type="checkbox"/>
                             <span>NSX <span style="color:#dc2626; font-size:12px;">*</span></span>
                             <div class="version-dropdown hidden" id="vcfNsxDropdown">
-                                <select id="vcfNsx" onchange="updateVCFPath();">
+                                <select id="vcfNsx" onchange="if(typeof window.filterVsphereDropdownsBasedOnVc==='function') window.filterVsphereDropdownsBasedOnVc(); updateVCFPath();">
                                     <option value="">-- Select Version --</option>
                                 </select>
                             </div>
@@ -2033,7 +2033,7 @@
                         <input id="vcfAviCheck" onchange="toggleDropdown('vcfAviCheck', 'vcfAviDropdown'); updateVCFPath();" type="checkbox"/>
                         <span>Avi Load Balancer (NSX ALB)</span>
                         <div class="version-dropdown hidden" id="vcfAviDropdown">
-                            <select id="vcfAviVer" onchange="syncVcfAviVer();updateVCFPath();">
+                            <select id="vcfAviVer" onchange="syncVcfAviVer(); if(typeof window.filterVsphereDropdownsBasedOnVc==='function') window.filterVsphereDropdownsBasedOnVc(); updateVCFPath();">
                                 <option value="">-- Select Avi Version --</option>
                             </select>
                         </div>
@@ -3496,7 +3496,7 @@
                 return;
             }
 
-            if (intent === 'vvf' && nsxAtVvfTarget === false && nsx && savedTargetVer === '9.1.2.0') {
+            if (intent === 'vvf' && nsxAtVvfTarget === false && nsx && savedTargetVer.startsWith('9.1.2')) {
                 const vvfNsxPathWarning = document.createElement('div');
                 vvfNsxPathWarning.style.cssText = 'background: var(--warning-bg); border: 1px solid var(--warning-border); border-left: 4px solid var(--warning-border); padding: 16px 20px; margin-bottom: 20px; border-radius: 8px; text-align: left;';
                 vvfNsxPathWarning.innerHTML = '<h3 style="color: var(--warning-text); margin: 0 0 8px; font-size: 1.05rem; font-weight: 600;">' + WARN_ICON + 'No Converge or Import Path to VCF</h3>' +
@@ -3761,8 +3761,11 @@
                             icon: ''
                         }];
                     } else {
-                    // The NSX-compatible VVF path is supported only for target 9.1.2.0.
-                    if (nsx && savedTargetVer !== '9.1.2.0') {
+                    // VCF patch builds such as 9.1.2.0100 carry NSX 9.1.2.0.
+                    // Compare the normalized NSX target so the complete 9.1.2.x line is allowed,
+                    // while earlier 9.1.x releases and unrelated future lines remain blocked.
+                    const _normalizedNsxVvfTarget = nsxTargetVersionForVcf(savedTargetVer);
+                    if (nsx && _normalizedNsxVvfTarget !== '9.1.2.0') {
                         const nsxVvfTargetBlock = document.createElement('div');
                         nsxVvfTargetBlock.style.cssText = 'background: var(--warning-bg); border: 1px solid var(--warning-border); padding: 20px 24px; margin-bottom: 20px; border-radius: 8px; text-align: center;';
                         nsxVvfTargetBlock.innerHTML = '<h3 style="color: var(--warning-text); margin-bottom: 12px; font-size: 1.1rem; font-weight: 600; text-align: center;">&#9888;&#65039; Target Version 9.1.2.0 Required</h3>' +
@@ -3954,6 +3957,16 @@
         function catalogExact(vcfBuild) {
             const cat = window._releaseCatalog && window._releaseCatalog.builds;
             return (cat && cat[String(vcfBuild || '').trim()]) || null;
+        }
+
+        // NSX follows the base VCF release for VCF patch builds. For example,
+        // VCF 9.1.2.0100 contains NSX 9.1.2.0, not a separate NSX 9.1.2.0100.
+        function nsxTargetVersionForVcf(vcfBuild) {
+            const value = String(vcfBuild || '').trim();
+            const catalogValue = catalogExact(value) && catalogExact(value).components
+                ? catalogExact(value).components.nsx : undefined;
+            if (catalogValue) return catalogValue;
+            return value.replace(/^(9\.\d+\.\d+)\.\d+$/, '$1.0');
         }
 
         // Load docs/release-catalog.json once (safe to await from anywhere)
@@ -4774,6 +4787,19 @@
             } else {
                 localStorage.setItem('nsx-selected', 'false');
                 localStorage.removeItem('nsx-version');
+            }
+            // VCF plan pages read the common Avi keys when constructing
+            // compatibility and prerequisite phases. Persist the VCF-specific
+            // control here so a selected VCF Avi source is available after
+            // navigation to the plan page.
+            const vcfAviCheck = document.getElementById('vcfAviCheck');
+            const vcfAviSel   = document.getElementById('vcfAviVer');
+            if (vcfAviCheck && vcfAviCheck.checked) {
+                localStorage.setItem('avi-selected', 'true');
+                if (vcfAviSel && vcfAviSel.value) localStorage.setItem('avi-version', vcfAviSel.value);
+            } else {
+                localStorage.setItem('avi-selected', 'false');
+                localStorage.removeItem('avi-version');
             }
             const vcfAutoCheck = document.getElementById('vcfAutomationCheck');
             const vcfAutoSel   = document.getElementById('vcfAutomation');
@@ -5935,6 +5961,12 @@
                 if (major === '9.0' && opt.value.trim().toLowerCase().startsWith('9.1')) {
                     isAllowed = false;
                 }
+                // Preserve an imported/current Avi version even when it is no
+                // longer compatible with the selected target. The compatibility
+                // filter below will label it so the user can choose a supported
+                // replacement instead of silently losing the current value.
+                var preserveCurrentAvi = (sel.id === 'avi' || sel.id === 'vcfAviVer') && opt.value === sel.value;
+                if (!isAllowed && preserveCurrentAvi) isAllowed = true;
                 opt.disabled = !isAllowed;
                 opt.style.display = isAllowed ? '' : 'none';
             });
@@ -6189,6 +6221,9 @@
         var vcSel = document.getElementById(startingPoint === 'vcf' ? 'vcfVcenter' : 'vcenter');
         var vcCheck = document.getElementById(startingPoint === 'vcf' ? 'vcfVcenterCheck' : 'vcenterCheck');
         var vcVal = (vcCheck && vcCheck.checked && vcSel) ? (vcSel.value || '').trim() : '';
+            var nsxSel = document.getElementById(startingPoint === 'vcf' ? 'vcfNsx' : 'nsx');
+            var nsxCheck = document.getElementById(startingPoint === 'vcf' ? 'vcfNsxCheck' : 'nsxCheck');
+            var nsxVal = (nsxCheck && nsxCheck.checked && nsxSel) ? (nsxSel.value || '').trim() : '';
         recoveryDebugLog('Starting interoperability filter', {
             startingPoint: startingPoint,
             vcenterChecked: !!(vcCheck && vcCheck.checked),
@@ -6291,6 +6326,20 @@
             return true;
         }
 
+        function checkAviNsxCompat(nsxMatrix, nsxVersion, aviVersion) {
+            if (!nsxMatrix || !nsxVersion || !aviVersion) return true;
+            var nsxKey = findBestCompatKeyLocal(nsxMatrix, nsxVersion).key;
+            var nsxRow = nsxKey ? nsxMatrix[nsxKey] : null;
+            if (!nsxRow) return true;
+            var raw = nsxRow[aviVersion];
+            if (raw === undefined) {
+                var aviKey = findBestCompatKeyLocal(nsxRow, aviVersion).key;
+                raw = aviKey ? nsxRow[aviKey] : undefined;
+            }
+            var status = compatValLocal(raw).status;
+            return status !== 'no';
+        }
+
         targetSelects.forEach(function(item) {
             var sel = document.getElementById(item.id);
             if (!sel) return;
@@ -6311,6 +6360,7 @@
             var colRes = findBestCompatKeyLocal(pairMatrix, vcVal);
             var colKey = colRes.key;
             var vcMap = (pairMatrix && colKey) ? pairMatrix[colKey] : null;
+            var aviNsxMatrix = item.id === 'avi' || item.id === 'vcfAviVer' ? compatData.nsx_avi : null;
             var visibleBeforeFilter = Array.from(sel.options).filter(function(opt) { return !!opt.value; }).length;
             var allowedByInterop = vcMap ? Object.keys(vcMap).filter(function(version) {
                 var raw = vcMap[version];
@@ -6333,6 +6383,22 @@
                     return;
                 }
                 var isAllowed = checkProductCompat(vcMap, opt.value.trim());
+                var isAvi = item.id === 'avi' || item.id === 'vcfAviVer';
+                if (isAvi && nsxVal) isAllowed = isAllowed && checkAviNsxCompat(aviNsxMatrix, nsxVal, opt.value.trim());
+                var preserveCurrentAvi = isAvi && opt.value === sel.value && !isAllowed;
+                if (preserveCurrentAvi) {
+                    opt.disabled = false;
+                    opt.style.display = '';
+                    opt.title = 'Current selection is not compatible with the selected vCenter and NSX.';
+                    if (!opt.dataset.originalLabel) opt.dataset.originalLabel = opt.textContent;
+                    opt.textContent = opt.dataset.originalLabel.replace(/ \(current selection.*\)$/, '') + ' (current selection — not compatible)';
+                    return;
+                }
+                if (isAvi && opt.dataset.originalLabel) {
+                    opt.textContent = opt.dataset.originalLabel;
+                    delete opt.dataset.originalLabel;
+                    opt.title = '';
+                }
                 opt.disabled = !isAllowed;
                 opt.style.display = isAllowed ? '' : 'none';
             });
@@ -7053,8 +7119,9 @@
                         box.style.display = '';
                         var compat = data && data.compatibility && data.compatibility['nsx_upgrade'];
                         var cvl = abbrev(curVer);
-                        var tvl = abbrev(toVer);
-                        if (cmpVer(curVer, toVer) === 0) {
+                        var nsxTargetVer = nsxTargetVersionForVcf(toVer);
+                        var tvl = abbrev(nsxTargetVer);
+                        if (cmpVer(curVer, nsxTargetVer) === 0) {
                             box.className = 'upgrade-verdict show safe';
                             if (tEl) tEl.innerHTML = '\u2705 NSX — Already at Target';
                             if (dEl) dEl.innerHTML = DOMPurify.sanitize('NSX <strong>' + cvl + '</strong> is already at target <strong>' + tvl + '</strong>; no NSX upgrade is required.');
@@ -7069,14 +7136,14 @@
                             return;
                         }
                         var toMap = compat[colKey];
-                        var effectiveTo = toVer;
+                        var effectiveTo = nsxTargetVer;
                         var fallbackNote = null;
-                        if (toMap && toMap[toVer] === undefined) {
+                        if (toMap && toMap[nsxTargetVer] === undefined) {
                             function parsePatch(ver) {
                                 var m = ver.match(/^(\d+\.\d+\.\d+\.\d)(\d+)$/);
                                 return m ? { base: m[1], patch: parseInt(m[2], 10) } : null;
                             }
-                            var tvp = parsePatch(toVer), best = null, bestPatch = -1;
+                            var tvp = parsePatch(nsxTargetVer), best = null, bestPatch = -1;
                             if (tvp) {
                                 Object.keys(toMap).forEach(function(k) {
                                     var kp = parsePatch(k);
@@ -7180,6 +7247,7 @@
                         box.style.display = '';
                         var cvl = abbrev(curVer);
                         var tvl = abbrev(toVer);
+                        var targetAviVer = (catalogExact(toVer) && catalogExact(toVer).components && catalogExact(toVer).components.avi) || (isVerGte(toVer, '9.1.2') ? '32.1.5' : (isVerGte(toVer, '9.1.1') ? '32.1.4' : (isVerGte(toVer, '9.1.0') ? '32.1.0' : curVer)));
                         var startingPoint = document.getElementById('startingPoint') ? document.getElementById('startingPoint').value : 'vsphere';
                         var sourceVc = (startingPoint === 'vcf'
                             ? ((document.getElementById('vcfVcenter') && document.getElementById('vcfVcenter').value) || (document.getElementById('vcenter') && document.getElementById('vcenter').value))
@@ -7192,13 +7260,13 @@
 
                         var aviDetail = '';
                         var targetVcCompat = (data && data.compatibility && data.compatibility['vcenter_avi']) || null;
-                        function aviStatusForVc(vcVer) {
+                        function aviStatusForVc(vcVer, aviVer) {
                             var vcKey = findBestCompatKey(targetVcCompat, vcVer).key;
                             var vcRow = vcKey && targetVcCompat ? targetVcCompat[vcKey] : null;
-                            return compatVal(vcRow ? vcRow[curVer] : undefined).status;
+                            return compatVal(vcRow ? vcRow[aviVer] : undefined).status;
                         }
-                        var sourceVcStatus = aviStatusForVc(sourceVc);
-                        var targetVcStatus = aviStatusForVc(toVer);
+                        var sourceVcStatus = aviStatusForVc(sourceVc, curVer);
+                        var targetVcStatus = aviStatusForVc(toVer, targetAviVer);
                         var hasBlockedCompatibility = sourceVcStatus === 'no' || targetVcStatus === 'no';
                         var hasUnknownCompatibility = !sourceVcStatus || !targetVcStatus;
                         var selectedVks = (document.getElementById('vksVer') && document.getElementById('vksVer').value)
@@ -7206,16 +7274,18 @@
                         var selectedNsx = (document.getElementById('nsx') && document.getElementById('nsx').value)
                                        || (document.getElementById('vcfNsx') && document.getElementById('vcfNsx').value) || '';
 
-                        function renderVcAviRow(label, vcVer, status) {
+                        function renderVcAviRow(label, vcVer, status, aviVer) {
                             var versionText = vcVer ? 'vCenter ' + abbrev(vcVer) : 'vCenter not selected';
-                            if (status === 'yes') return '<div><strong>' + label + ':</strong> ' + versionText + ' ↔ Avi <code>' + cvl + '</code> <span style="color:#16a34a;font-weight:600;">compatible ✅</span></div>';
-                            if (status === 'no') return '<div><strong>' + label + ':</strong> ' + versionText + ' ↔ Avi <code>' + cvl + '</code> <span style="color:#dc2626;font-weight:600;">not compatible 🚫</span></div>';
-                            return '<div><strong>' + label + ':</strong> no published vCenter/Avi compatibility data for ' + versionText + ' and Avi <code>' + cvl + '</code> ❓</div>';
+                            if (status === 'yes') return '<div><strong>' + label + ':</strong> ' + versionText + ' ↔ Avi <code>' + abbrev(aviVer) + '</code> <span style="color:#16a34a;font-weight:600;">compatible ✅</span></div>';
+                            if (status === 'no') return '<div><strong>' + label + ':</strong> ' + versionText + ' ↔ Avi <code>' + abbrev(aviVer) + '</code> <span style="color:#dc2626;font-weight:600;">not compatible 🚫</span></div>';
+                            return '<div><strong>' + label + ':</strong> no published vCenter/Avi compatibility data for ' + versionText + ' and Avi <code>' + abbrev(aviVer) + '</code> ❓</div>';
                         }
-                        aviDetail += renderVcAviRow('Source', sourceVc, sourceVcStatus);
-                        aviDetail += renderVcAviRow('Destination', toVer, targetVcStatus);
+                        aviDetail += renderVcAviRow('Source', sourceVc, sourceVcStatus, curVer);
+                        aviDetail += renderVcAviRow('Destination', toVer, targetVcStatus, targetAviVer);
                         if (sourceVcStatus === 'yes' && targetVcStatus === 'yes') {
-                            aviDetail += '<div><strong>Transition:</strong> Avi <code>' + cvl + '</code> remains compatible across the vCenter upgrade ✅</div>';
+                            aviDetail += curVer === targetAviVer
+                                ? '<div><strong>Transition:</strong> Avi <code>' + cvl + '</code> remains compatible across the vCenter upgrade ✅</div>'
+                                : '<div><strong>Transition:</strong> upgrade Avi <code>' + cvl + '</code> to <code>' + abbrev(targetAviVer) + '</code> before completing the destination stack ✅</div>';
                         } else if (targetVcStatus === 'no') {
                             aviDetail += '<div><strong>Transition:</strong> destination vCenter requires an Avi change before proceeding 🚫</div>';
                         } else {
@@ -7253,23 +7323,25 @@
 
                         if (selectedNsx) {
                             var nsxAviCompat = (data && data.compatibility && data.compatibility['nsx_avi']) || null;
-                            var destinationNsx = /^9\./.test(toVer) ? toVer : selectedNsx;
-                            function aviStatusForNsx(nsxVer) {
+                            var destinationNsx = /^9\./.test(toVer) ? nsxTargetVersionForVcf(toVer) : selectedNsx;
+                            function aviStatusForNsx(nsxVer, aviVer) {
                                 var nsxKey = findBestCompatKey(nsxAviCompat, nsxVer).key;
                                 var nsxRow = nsxKey && nsxAviCompat ? nsxAviCompat[nsxKey] : null;
-                                return compatVal(nsxRow ? nsxRow[curVer] : undefined).status;
+                                return compatVal(nsxRow ? nsxRow[aviVer] : undefined).status;
                             }
-                            var sourceNsxStatus = aviStatusForNsx(selectedNsx);
-                            var destinationNsxStatus = aviStatusForNsx(destinationNsx);
-                            function renderNsxAviRow(label, nsxVer, status) {
-                                if (status === 'yes') return '<div><strong>' + label + ':</strong> NSX <code>' + nsxVer + '</code> ↔ Avi <code>' + cvl + '</code> <span style="color:#16a34a;font-weight:600;">compatible ✅</span></div>';
-                                if (status === 'no') return '<div><strong>' + label + ':</strong> NSX <code>' + nsxVer + '</code> ↔ Avi <code>' + cvl + '</code> <span style="color:#dc2626;font-weight:600;">not compatible 🚫</span></div>';
-                                return '<div><strong>' + label + ':</strong> no published NSX/Avi compatibility data for NSX <code>' + nsxVer + '</code> and Avi <code>' + cvl + '</code> ❓</div>';
+                            var sourceNsxStatus = aviStatusForNsx(selectedNsx, curVer);
+                            var destinationNsxStatus = aviStatusForNsx(destinationNsx, targetAviVer);
+                            function renderNsxAviRow(label, nsxVer, status, aviVer) {
+                                if (status === 'yes') return '<div><strong>' + label + ':</strong> NSX <code>' + nsxVer + '</code> ↔ Avi <code>' + abbrev(aviVer) + '</code> <span style="color:#16a34a;font-weight:600;">compatible ✅</span></div>';
+                                if (status === 'no') return '<div><strong>' + label + ':</strong> NSX <code>' + nsxVer + '</code> ↔ Avi <code>' + abbrev(aviVer) + '</code> <span style="color:#dc2626;font-weight:600;">not compatible 🚫</span></div>';
+                                return '<div><strong>' + label + ':</strong> no published NSX/Avi compatibility data for NSX <code>' + nsxVer + '</code> and Avi <code>' + abbrev(aviVer) + '</code> ❓</div>';
                             }
-                            aviDetail += renderNsxAviRow('Source', selectedNsx, sourceNsxStatus);
-                            aviDetail += renderNsxAviRow('Destination', destinationNsx, destinationNsxStatus);
+                            aviDetail += renderNsxAviRow('Source', selectedNsx, sourceNsxStatus, curVer);
+                            aviDetail += renderNsxAviRow('Destination', destinationNsx, destinationNsxStatus, targetAviVer);
                             if (sourceNsxStatus === 'yes' && destinationNsxStatus === 'yes') {
-                                aviDetail += '<div><strong>NSX Transition:</strong> Avi <code>' + cvl + '</code> remains compatible across the NSX upgrade ✅</div>';
+                                aviDetail += curVer === targetAviVer
+                                    ? '<div><strong>NSX Transition:</strong> Avi <code>' + cvl + '</code> remains compatible across the NSX upgrade ✅</div>'
+                                    : '<div><strong>NSX Transition:</strong> upgrade Avi <code>' + cvl + '</code> to <code>' + abbrev(targetAviVer) + '</code> before the NSX upgrade ✅</div>';
                             } else if (destinationNsxStatus === 'no') {
                                 aviDetail += '<div><strong>NSX Transition:</strong> destination NSX requires an Avi change before proceeding 🚫</div>';
                                 hasBlockedCompatibility = true;
