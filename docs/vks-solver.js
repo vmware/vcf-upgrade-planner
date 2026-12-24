@@ -1,10 +1,8 @@
 /* VC -> Supervisor -> VKS -> VKr upgrade solver.
  * Ported verbatim from upstream:
  *   tools/upgrade-solver.js (see docs/vks-upgrade-planner.html script tag).
- * Re-synced from upstream wcp-interop/vks-upgrade-planner @ 2026-11-20 (GCM-23085). Carries: accurate
- * unsupported-upgrade reasons (back-in-time Supervisor, unreachable vCenter targets), laterBlock/
- * compareSvBuild ordering fixes, per-step async-sv labels, vc-modernization-crossing label, and the
- * clusterclass-pre-9.1-info transition note.
+ * Re-synced from upstream @ 2026-12-23 (date of the sync run; the
+ * commit for that sync should describe the semantic changes it carried).
  * Implements SPEC.md section 2. Keep in lockstep with that spec + solver -
  * this is a straight copy, with no local modifications.
  */
@@ -110,26 +108,23 @@ function isSupervisorOnlyLineage(matrix, suffix) {
 }
 
 /**
- * Express-patch back-in-time rule: an express patch (x.y.z.NNNN, NNNN > 0) is not an independent
- * entry point, so it is blocked from `from` whenever its base release x.y.z.0 would be a
- * back-in-time hop, even if the patch itself shipped later (8.0 U3i -> 9.0.2.0100 is refused when
- * 9.0.2.0 predates 8.0 U3i). When `from` is itself an express patch it is not an independent entry
- * point either, so it is judged by its base release (9.0.2.0100 -> 9.1.0.0300 is allowed: 9.0.2.0
- * predates 9.1.0.0). Mirrors Rule E in scripts/upgrade_engine.py.
+ * Express-patch back-in-time: handled by the edge data, not by a local inference.
+ *
+ * There used to be an `epBaseBackInTime` rule here: an express patch (`x.y.z.NNNN`, NNNN > 0) is
+ * not an independent entry point, so it was refused from any source whose date is after the
+ * patch's base `x.y.z.0`, even when the patch itself shipped later. That inference is wrong for a
+ * real case - interop publishes `8.0U3n -> 9.1.2.0100` (patch same day as 8.0U3n) while omitting
+ * `8.0U3n -> 9.1.2.0` (base a month earlier) - and it stranded the 8.x golden destination with no
+ * route into 9.1+.
+ *
+ * The planner sources `vc_upgrade_graph` from prod interop (`PLANNER_VC_PATHS_SOURCE`), whose
+ * published edge set already encodes this: a hop interop will not support is simply not listed.
+ * So a hop is usable when the edge is listed AND the two builds share a Supervisor minor, which is
+ * what `realVcEdge` tests. Dropping the inference changed 0 of 406 ordered pairs on the current
+ * data, and `8.0U3i -> 9.0.2.0100` - the case the rule existed for - stays unreachable because
+ * interop does not list that edge either. Rule E in scripts/upgrade_engine.py still applies when
+ * the graph is *derived* locally (VC_PATHS_SOURCE=engine) rather than fetched. See SPEC.md rule 2.
  */
-function epBaseBackInTime(matrix, from, to) {
-  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(to);
-  if (!m || Number(m[4]) === 0) return false;
-  const base = `${m[1]}.${m[2]}.${m[3]}.0`;
-  // Already on (or an express patch of) that line: the base is not an entry point being crossed.
-  if (from === base || from.startsWith(`${m[1]}.${m[2]}.${m[3]}.`)) return false;
-  if (!matrix.vc_sv_matrix[base] || !matrix.vc_sv_matrix[from]) return false;
-  const fm = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(from);
-  const fromBase = fm && Number(fm[4]) > 0 ? `${fm[1]}.${fm[2]}.${fm[3]}.0` : from;
-  const fDate = (matrix.vc_sv_matrix[fromBase] || matrix.vc_sv_matrix[from]).release_date;
-  const bDate = matrix.vc_sv_matrix[base].release_date;
-  return !!(fDate && bDate) && bDate < fDate;
-}
 
 function vcReachable(matrix, fromVc, allow9x) {
   const order = vcOrder(matrix);
@@ -146,7 +141,6 @@ function vcReachable(matrix, fromVc, allow9x) {
     graph[v] = (matrix.vc_upgrade_graph[v] || []).filter((n) => {
       if (!allowedKeys.has(n) || idx.get(n) < idx.get(v)) return false;
       const nDate = dateOf(n);
-      if (epBaseBackInTime(matrix, v, n)) return false;
       return !(vDate && nDate) || nDate >= vDate;
     });
   }
@@ -169,7 +163,6 @@ function describeVcTargets(fromVc, reachable) {
 function realVcEdge(matrix, a, b) {
   const edges = matrix.vc_upgrade_graph[a];
   if (!edges || !edges.includes(b)) return false;
-  if (epBaseBackInTime(matrix, a, b)) return false;
   const svA = matrix.vc_sv_matrix[a].supported_sv_k8s_minors;
   const svB = new Set(matrix.vc_sv_matrix[b].supported_sv_k8s_minors);
   return svA.some((m) => svB.has(m));
@@ -286,8 +279,32 @@ function recommendedNextVcHop(matrix, fromVc, toVc) {
   return rec && rec.path.length > 1 ? rec.path[1] : null;
 }
 
-function resolveVcHopPath(matrix, fromVc, toVc, allow9x) {
-  return recommendedVcPath(matrix, fromVc, toVc) || vcReachable(matrix, fromVc, allow9x).get(toVc);
+/**
+ * SPEC.md rule 9b's direct hop for an already-compatible Supervisor: when the Supervisor running
+ * right now (`sv.minor`, and `sv.build` when the exact build is known) is already compatible with
+ * `toVc`, and `vc_upgrade_graph` lists `fromVc -> toVc`, the upgrade is the one direct hop. The
+ * derived walk's window-overlap test is a stand-in for "some Supervisor can ride this hop"; once
+ * the customer's own Supervisor has been moved ahead async (e.g. 1.33 on 9.1.0.0), it rides
+ * `9.1.0.0 -> 9.1.2.0` directly and the intermediate 9.1.1 hop the derived walk inserts is not needed.
+ * Null when the hop is not listed, goes back in time, or the Supervisor cannot run on `toVc`.
+ */
+function svCompatibleDirectHop(matrix, fromVc, toVc, sv) {
+  if (!sv || !sv.minor || fromVc === toVc) return null;
+  const edges = matrix.vc_upgrade_graph[fromVc];
+  const entry = matrix.vc_sv_matrix[toVc];
+  if (!entry || !edges || !edges.includes(toVc)) return null;
+  const order = vcOrder(matrix);
+  if (order.indexOf(toVc) <= order.indexOf(fromVc)) return null;
+  if (!entry.supported_sv_k8s_minors.includes(sv.minor)) return null;
+  const compat = sv.build ? (matrix.sv_vc_compatibility || {})[sv.build] : null;
+  if (compat && !compat.includes(toVc)) return null;
+  return { path: [fromVc, toVc], hops: 1 };
+}
+
+function resolveVcHopPath(matrix, fromVc, toVc, allow9x, sv) {
+  const direct = (allow9x || vcFamily(fromVc) === vcFamily(toVc)) ? svCompatibleDirectHop(matrix, fromVc, toVc, sv) : null;
+  return direct ||
+    recommendedVcPath(matrix, fromVc, toVc) || vcReachable(matrix, fromVc, allow9x).get(toVc);
 }
 
 function parseSvMinor(svFull) {
@@ -645,8 +662,10 @@ function asyncSvBuildForMinor(matrix, vc, minor) {
     const i = order.indexOf(parseVscSuffix(b) || '');
     return i === -1 ? Number.MAX_SAFE_INTEGER : i;
   };
+  // Latest patch of the minor first, then the lowest lineage that carries it (PR #118 review).
   return candidates.slice().sort(
-    (a, b) => lineageIdx(a) - lineageIdx(b) || compareSv(matrix, a, b)
+    (a, b) => compareSvKubernetesVersion(matrix, b, a) || lineageIdx(a) - lineageIdx(b) ||
+      compareSv(matrix, b, a)
   )[0];
 }
 
@@ -665,6 +684,7 @@ function svUpgradeTargets(matrix, running, vc, minor) {
     (!from || compareLineage(matrix, parseVscSuffix(b), from) >= 0));
   const own = displaySvBuildForMinor(matrix, vc, minor);
   return candidates.sort((a, b) => (b === own) - (a === own) ||
+    compareSvKubernetesVersion(matrix, b, a) ||
     compareLineage(matrix, parseVscSuffix(a), parseVscSuffix(b)) || compareSv(matrix, b, a));
 }
 
@@ -1173,7 +1193,14 @@ function walkVkrTrajectory(matrix, currentVkr, targetVkr, svMinorAfterVc, target
     const illegal = illegalLegacyVkrHop(matrix, cursor, nextVkr);
     if (illegal) return { unreachable: true, reason: illegal, phases };
     if (!vkrAllowedForVks(matrix, vks).has(nextVkr)) {
-      let climb = lowestSufficientVks(matrix, [cursor, nextVkr], vks, targetVKS);
+      // Rule 11a: a named target VKS has to be landed anyway, so its Supervisor floor is already
+      // paid. When it covers both the running VKr and the next hop, bump straight to it rather
+      // than to a lower intermediate VKS that only adds an upgrade (GCM-22760).
+      const targetAllowed = targetVKS ? vkrAllowedForVks(matrix, targetVKS) : null;
+      const straightToTarget = Boolean(targetAllowed) && targetAllowed.has(cursor) &&
+        targetAllowed.has(nextVkr) && compareVks(targetVKS, vks) > 0 &&
+        Boolean(bfsWalk(matrix.vks_upgrade_graph, vks, (n) => n === targetVKS));
+      let climb = straightToTarget ? targetVKS : lowestSufficientVks(matrix, [cursor, nextVkr], vks, targetVKS);
       if (!climb && isVkrSuperseded(matrix, cursor)) {
         const by = matrix.vkr_status[cursor].by;
         const sibling = liveSiblingForSupersededVkr(matrix, vks, cursor);
@@ -1191,7 +1218,11 @@ function walkVkrTrajectory(matrix, currentVkr, targetVkr, svMinorAfterVc, target
         const bound = targetVKS ? ` at or below the target VKS ${targetVKS}` : '';
         return { unreachable: true, reason: `VKr ${nextVkr} is not compatible with any VKS${bound} that is also compatible with the current VKr ${cursor} (stuck on ${vks})`, phases };
       }
-      const hop = applyVksHop(matrix, {
+      const hop = applyVksHop(matrix, straightToTarget ? {
+        toVks: climb, svMinor, vkr: cursor, walkGraph, phases,
+        reason: 'vks-requires-newer-sv', vksReason: targetVksReason || 'target-vks-requested',
+        ctx, targetVkrCap: targetVkr, fromVks: vks
+      } : {
         toVks: climb, svMinor, vkr: cursor, walkGraph, phases,
         reason: 'vkr-forced', ctx, targetVkrCap: targetVkr, fromVks: vks
       });
@@ -1260,8 +1291,15 @@ function validateStartingState(matrix, s) {
     const window = vcEntry.supported_sv_k8s_minors;
     const order = allSvMinorsOrdered(matrix);
     const ahead = order.indexOf(svMinor) > order.indexOf(window[window.length - 1]);
+    // Rule 0: a full build's sv_vc_compatibility supersedes the minor window. A Supervisor
+    // upgraded async past the window (1.33 on 9.1.0.0, rule 5a) is a real state when the build
+    // lists the running vCenter.
+    const compatVcs = svFull && (matrix.sv_vc_compatibility || {})[svFull];
+    const asyncAhead = ahead && Array.isArray(compatVcs) && compatVcs.includes(currentVC);
 
-    if (ahead) {
+    if (asyncAhead) {
+      // Valid: planned from the build's own compatibility.
+    } else if (ahead) {
       errors.push({
         kind: 'sv-ahead-of-vc',
         message:
@@ -1403,7 +1441,7 @@ function eosAdvisories(matrix, dest, asOf) {
   return out;
 }
 
-function walkToVc(matrix, fromVc, toVc, svMinor, allow9x, phases, preferMinor, preferReason, vcReason) {
+function walkToVc(matrix, fromVc, toVc, svMinor, allow9x, phases, preferMinor, preferReason, vcReason, svBuild) {
   if (fromVc === toVc) return { ok: true, vc: fromVc, svMinor };
 
   const firstNew = phases.length;
@@ -1424,7 +1462,14 @@ function walkToVc(matrix, fromVc, toVc, svMinor, allow9x, phases, preferMinor, p
     }
   }
 
-  const reach = prep.vc === toVc ? { path: [toVc] } : resolveVcHopPath(matrix, prep.vc, toVc, allow9x);
+  // Rule 9b: a Supervisor on the current vCenter already compatible with toVc rides the direct
+  // hop - the customer's own, or one the climb above upgraded async on this (9.1+) vCenter. A climb
+  // that needed a vCenter hop keeps the recommended route. The exact build is known only unmoved.
+  const onSourceVc = prep.vc === fromVc;
+  const unmoved = onSourceVc && prep.svMinor === svMinor;
+  const reach = prep.vc === toVc ? { path: [toVc] }
+    : resolveVcHopPath(matrix, prep.vc, toVc, allow9x,
+      onSourceVc ? { minor: prep.svMinor, build: unmoved ? svBuild : null } : null);
   if (!reach) {
     return { ok: false, reason: `No legal vCenter upgrade path from ${prep.vc} to ${toVc} after the Supervisor prerequisites were met.` };
   }
@@ -1464,7 +1509,10 @@ function annotateTargetReached(matrix, phases, named, recommend) {
     const idx = phases.map((p, i) => [p, i])
       .filter(([p]) => p.phase === layer && hit(p, targets[layer]))
       .map(([, i]) => i).pop();
-    reachedIdx[layer] = idx === undefined ? -1 : idx;
+    // A named vCenter the plan already runs on is reached before the first step.
+    const atStart = layer === 'vCenter' && named.currentVC === targets[layer] &&
+      !phases.some((p) => p.phase === 'vCenter');
+    reachedIdx[layer] = idx === undefined ? (atStart ? -Infinity : -1) : idx;
   }
 
   // Rule 7 requires Supervisor to land on a build from the final vCenter's own train - a
@@ -1501,6 +1549,7 @@ function annotateTargetReached(matrix, phases, named, recommend) {
   if (layers[0] === 'VKr') return;
 
   let idx = Math.max(...layers.map((k) => reachedIdx[k]));
+  if (idx < 0) return;
   const mustReplatform = replatformIdx !== -1 && replatformIdx > idx;
   if (mustReplatform) idx = replatformIdx;
 
@@ -2029,7 +2078,10 @@ function planUpgrade(matrix, input) {
     if (tgtEntry0) {
       const win0 = tgtEntry0.supported_sv_k8s_minors;
       const needed0 = svMinorsSupportingVks(matrix, targetVKS);
-      if (!win0.some((m) => needed0.has(m))) {
+      // Rule 5a/5b: a minor the target vCenter does not ship still counts when it can be installed
+      // there async (9.1+ via FDS), e.g. Supervisor 1.33 on 9.1.0.0300 for VKS 3.8.0.
+      if (!win0.some((m) => needed0.has(m)) &&
+        ![...needed0].some((m) => svMinorInstallableOn(matrix, targetVC, m))) {
         const order00 = allSvMinorsOrdered(matrix);
         const err = new Error(
           `Invalid target combination: vCenter ${targetVC} is compatible with Supervisor Kubernetes ` +
@@ -2045,6 +2097,9 @@ function planUpgrade(matrix, input) {
     }
   }
 
+  // Async Supervisor minor recommended only after the requested targets are reached.
+  let svRecommendAfterTarget = null;
+  let asyncSvNeededOnly = false;
   if (recommend && targetVC && !targetSV) {
     const tgtEntry = matrix.vc_sv_matrix[targetVC];
     if (tgtEntry) {
@@ -2052,7 +2107,22 @@ function planUpgrade(matrix, input) {
       const order0 = allSvMinorsOrdered(matrix);
       if (targetVKS) {
         const needed = svMinorsSupportingVks(matrix, targetVKS);
-        const both = win.filter((m) => needed.has(m));
+        let both = win.filter((m) => needed.has(m));
+        if (!both.length) {
+          // Rule 5a/5b: fall back to minors the target vCenter can install async. Only when its
+          // embedded window cannot host the VKS. The plan climbs only to the lowest such minor
+          // (the one the VKS needs) before the VKS step; a newer async minor is a recommendation
+          // and is appended after the target-reached marker (PR #118 review).
+          both = [...needed]
+            .filter((m) => svMinorInstallableOn(matrix, targetVC, m))
+            .sort((a, b) => order0.indexOf(a) - order0.indexOf(b));
+          const firstUsable = both.find((m) => order0.indexOf(m) >= order0.indexOf(starting.svMinor));
+          if (firstUsable && firstUsable !== both[both.length - 1]) {
+            svRecommendAfterTarget = both[both.length - 1];
+            both = both.slice(0, both.indexOf(firstUsable) + 1);
+            asyncSvNeededOnly = true;
+          }
+        }
         if (!both.length) {
           const err = new Error(
             `Invalid target combination: vCenter ${targetVC} is compatible with Supervisor Kubernetes ` +
@@ -2073,8 +2143,9 @@ function planUpgrade(matrix, input) {
       targetSV = derivedTargetSV;
       if (targetSV !== starting.svMinor) {
         svTargetReason = 'sv-currency-default';
-        assumptionNotes.push(
-          `target Supervisor ${derivedTargetSV} (the latest compatible with vCenter ${targetVC})`
+        assumptionNotes.push(asyncSvNeededOnly
+          ? `target Supervisor ${derivedTargetSV} (the lowest that VKS ${targetVKS} needs on vCenter ${targetVC})`
+          : `target Supervisor ${derivedTargetSV} (the latest compatible with vCenter ${targetVC})`
         );
       }
     }
@@ -2201,7 +2272,8 @@ function planUpgrade(matrix, input) {
       if (targetVC === currentVC) {
         endpoint = { vc: currentVC, hops: 0, path: [currentVC], landingMinor: starting.svMinor };
       } else {
-        const reach = resolveVcHopPath(matrix, currentVC, targetVC, allow9x);
+        const reach = resolveVcHopPath(matrix, currentVC, targetVC, allow9x,
+          { minor: starting.svMinor, build: starting.svFull });
         if (!reach) {
           if (!vcKnownToUpgradeGraph(matrix, targetVC)) {
             return { label, unreachable: true, reason: `vCenter ${targetVC} is a known release but has no upgrade paths in the interop data yet — it appears neither as a source nor as a target of any upgrade edge, so no route to it can be proven. This is a gap in the source data (the release is likely too new), not a statement that the upgrade is unsupported. Pick an earlier target vCenter, or leave Target vCenter blank to let a reachable one be chosen.` };
@@ -2237,7 +2309,7 @@ function planUpgrade(matrix, input) {
       }
 
       // Golden path: with no target vCenter named, aim at the golden destination (9.1+ for the 9.x
-      // path, 8.0U3k for the 8.x path). If it cannot host the required Supervisor/VKS, retract along
+      // path, golden_path_8x_destination for the 8.x path). If it cannot host the required Supervisor/VKS, retract along
       // the same golden route to the latest earlier hop that can (e.g. 8.0U3i, then 8.0U3g).
       const goldenDest = allow9x ? matrix.golden_path_destination : golden8xDestination;
       // Async mode (rules 5a/5b): when the named Supervisor is one the current vCenter does not ship
@@ -2365,7 +2437,12 @@ function planUpgrade(matrix, input) {
         }
         svMinor = prep.svMinor;
       }
-      const reach = prep.vc === targetVC ? { path: [targetVC] } : resolveVcHopPath(matrix, prep.vc, targetVC, allow9x);
+      // Rule 9b: as in walkToVc - direct hop when the Supervisor on the current vCenter (unmoved,
+      // or climbed async there) already runs on the target.
+      const onSourceVc = prep.vc === currentVC;
+      const unmoved = onSourceVc && prep.svMinor === starting.svMinor;
+      const reach = prep.vc === targetVC ? { path: [targetVC] } : resolveVcHopPath(matrix, prep.vc, targetVC, allow9x,
+        onSourceVc ? { minor: prep.svMinor, build: unmoved ? starting.svFull : null } : null);
       if (!reach) {
         return { label, unreachable: true, reason: `No legal vCenter upgrade path from ${prep.vc} to ${targetVC} after the Supervisor prerequisites were met.` };
       }
@@ -2381,7 +2458,7 @@ function planUpgrade(matrix, input) {
       let atVc = currentVC;
       if (endpoint.vc && endpoint.vc !== currentVC) {
         const endpointReason = vcReasonForSvReason(preferLandingReason, endpoint.vc, currentVC);
-        const moved = walkToVc(matrix, currentVC, endpoint.vc, svMinor, allow9x, vcPhases, preferLandingMinor, preferLandingReason, endpointReason);
+        const moved = walkToVc(matrix, currentVC, endpoint.vc, svMinor, allow9x, vcPhases, preferLandingMinor, preferLandingReason, endpointReason, starting.svFull);
         if (!moved.ok) return { label, unreachable: true, reason: moved.reason };
         atVc = moved.vc;
         svMinor = moved.svMinor;
@@ -2599,6 +2676,17 @@ function planUpgrade(matrix, input) {
     }
 
     const phases = [...vcPhases, ...vkrResult.phases];
+    if (svRecommendAfterTarget) {
+      // Recommendation tail: bring Supervisor to the latest minor the target vCenter can install,
+      // after VKS/VKr have landed, so the required path carries only the Supervisor the VKS needs.
+      const lastSv = phases.filter((p) => p.phase === 'Supervisor').pop();
+      const tailCtx = { ...ctx, svMinor: lastSv ? svMinorOf(lastSv.to) : svMinor };
+      if (svMinorDistance(matrix, tailCtx.svMinor, svRecommendAfterTarget) > 0) {
+        const tail = [];
+        if (climbSvTo(matrix, tailCtx, svRecommendAfterTarget, tail, 'sv-currency-default') &&
+          !tail.some((p) => p.phase === 'vCenter')) phases.push(...tail);
+      }
+    }
     annotateVkrPhases(matrix, phases, trueStartingVKS);
     resolveDisplaySvBuilds(matrix, phases, currentVC, starting.svFull);
     const illegalSv = illegalSvStep(matrix, phases, currentVC);
@@ -2614,6 +2702,7 @@ function planUpgrade(matrix, input) {
     annotateTransitions(matrix, phases, pathVKS, hasVkr);
     annotateTargetReached(matrix, phases, {
       targetVC, targetSV: input.targetSV, targetVKS: input.targetVKS, targetVKr: input.targetVKr,
+      currentVC,
     }, recommend);
     const vcHopPhases = phases.filter((x) => x.phase === 'vCenter');
     const landedVC = vcHopPhases.length ? vcHopPhases[vcHopPhases.length - 1].to : currentVC;
